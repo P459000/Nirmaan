@@ -1,0 +1,50 @@
+:root {
+  --color-page: #f5faf7;
+  --color-surface: #ffffff;
+  --color-surface-soft: #f7fbf9;
+  --color-green-950: #003b2f;
+  --color-green-900: #004d3b;
+  --color-green-800: #006548;
+  --color-green-700: #007a55;
+  --color-green-600: #009a6b;
+  --color-green-500: #18b47f;
+  --color-green-200: #bfe9d8;
+  --color-green-100: #ddf4ea;
+  --color-green-50: #eff9f4;
+  --color-text: #12251e;
+  --color-text-secondary: #5f716a;
+  --color-text-muted: #87958f;
+  --color-border: #dfeae5;
+  --color-border-strong: #c9dbd2;
+  --color-blue: #2374d8;
+  --color-blue-soft: #eaf3fe;
+  --color-violet: #6e4dd6;
+  --color-violet-soft: #f0ecff;
+  --color-amber: #b7791f;
+  --color-amber-soft: #fff5dc;
+  --color-red: #c53b3b;
+  --color-red-soft: #fdecec;
+  --color-gray-soft: #f1f4f3;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 48px;
+
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-card: 14px;
+  --radius-lg: 18px;
+
+  --shadow-soft: 0 6px 20px rgba(16, 62, 46, 0.07);
+  --transition-fast: 160ms ease;
+  --focus-ring: 0 0 0 3px rgba(0, 122, 85, 0.25);
+
+  --sidebar-width: 228px;
+  --header-height: 64px;
+  --content-max: 1440px;
+}
