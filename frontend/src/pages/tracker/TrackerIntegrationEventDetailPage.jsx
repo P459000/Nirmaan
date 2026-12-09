@@ -106,7 +106,7 @@ function TrackerIntegrationEventDetailPage() {
       </article>
 
       <div className="table-actions">
-        <button
+        <button data-edit-only
           type="button"
           className="btn btn-primary"
           disabled={event.processingStatus !== "FAILED"}

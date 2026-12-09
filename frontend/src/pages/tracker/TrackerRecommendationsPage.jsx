@@ -507,7 +507,7 @@ function TrackerRecommendationsPage() {
         </div>
 
         <div className="tracker-recommendations-header-actions">
-          <button
+          <button data-edit-only
             type="button"
             className="btn tracker-rec-secondary-btn"
             onClick={() => {
@@ -866,7 +866,7 @@ function TrackerRecommendationsPage() {
                         <div className="tracker-rec-inline-actions">
                           {isPending ? (
                             <>
-                              <button
+                              <button data-edit-only
                                 type="button"
                                 className="tracker-rec-approve-btn"
                                 onClick={() =>
@@ -879,7 +879,7 @@ function TrackerRecommendationsPage() {
                               >
                                 Approve <Check size={13} aria-hidden="true" />
                               </button>
-                              <button
+                              <button data-edit-only
                                 type="button"
                                 className="tracker-rec-reject-btn"
                                 onClick={() =>

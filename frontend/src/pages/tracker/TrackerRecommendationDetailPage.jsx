@@ -219,7 +219,7 @@ function TrackerRecommendationDetailPage() {
           ) : null}
 
           <div className="tracker-recommendation-actions-grid">
-            <button
+            <button data-edit-only
               type="button"
               className="btn btn-primary tracker-recommendation-action-btn"
               onClick={() =>
@@ -232,7 +232,7 @@ function TrackerRecommendationDetailPage() {
               <CheckCircle2 size={16} aria-hidden="true" />
               Approve recommendation
             </button>
-            <button
+            <button data-edit-only
               type="button"
               className="btn tracker-recommendation-action-btn tracker-rec-btn-danger"
               onClick={() =>
@@ -245,7 +245,7 @@ function TrackerRecommendationDetailPage() {
               <AlertTriangle size={16} aria-hidden="true" />
               Reject recommendation
             </button>
-            <button
+            <button data-edit-only
               type="button"
               className="btn tracker-recommendation-action-btn tracker-rec-btn-muted"
               onClick={() =>

@@ -38,7 +38,7 @@ function TrackerReconciliationPage() {
       </div>
 
       <div className="table-actions">
-        <button type="button" className="btn btn-primary" onClick={onRun} disabled={loading}>
+        <button data-edit-only type="button" className="btn btn-primary" onClick={onRun} disabled={loading}>
           {loading ? "Running..." : "Run Reconciliation"}
         </button>
       </div>

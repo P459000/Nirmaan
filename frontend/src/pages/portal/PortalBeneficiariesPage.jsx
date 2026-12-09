@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Eye, Plus, Search, ShieldCheck, UserPlus } from "lucide-react";
 import { getBeneficiaries } from "../../services/beneficiaryService";
-import { maskAadhaar } from "../tracker/trackerUtils";
+import { maskAadhaar } from "../tracker/trackerUtils";
+import { useAuth } from "../../context/AuthContext";
 
 const getInitials = (firstName = "", lastName = "", fallback = "NB") =>
   `${firstName} ${lastName}`
@@ -13,6 +14,7 @@ const getInitials = (firstName = "", lastName = "", fallback = "NB") =>
     .join("") || fallback;
 
 function PortalBeneficiariesPage() {
+  const { canEdit } = useAuth();
   const [search, setSearch] = useState("");
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -48,10 +50,12 @@ function PortalBeneficiariesPage() {
           <p>Search, edit, enrol, and update beneficiary records</p>
         </div>
         <div className="portal-dash-header-actions">
-          <Link className="btn btn-primary portal-cta-btn" to="/portal/beneficiaries/register">
-            <Plus size={15} aria-hidden="true" />
-            Register Beneficiary
-          </Link>
+          {canEdit ? (
+            <Link className="btn btn-primary portal-cta-btn" to="/portal/beneficiaries/register">
+              <Plus size={15} aria-hidden="true" />
+              Register Beneficiary
+            </Link>
+          ) : null}
         </div>
       </header>
 
@@ -82,6 +86,7 @@ function PortalBeneficiariesPage() {
               <th>Phone</th>
               <th>Email</th>
               <th>Education</th>
+              <th>Donor</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -114,6 +119,7 @@ function PortalBeneficiariesPage() {
                     <td>
                       <span className="portal-edu-pill">{item.educationLevel || "-"}</span>
                     </td>
+                    <td>{item.donorName || "-"}</td>
                     <td>
                       <div className="portal-dir-actions">
                         <Link
@@ -137,7 +143,7 @@ function PortalBeneficiariesPage() {
               })
             ) : (
               <tr>
-                <td colSpan={6}>No beneficiaries found</td>
+                <td colSpan={7}>No beneficiaries found</td>
               </tr>
             )}
           </tbody>

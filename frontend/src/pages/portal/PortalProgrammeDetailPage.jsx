@@ -73,10 +73,10 @@ function PortalProgrammeDetailPage() {
       </div>
 
       <div className="table-actions portal-inline-actions">
-        <Link className="btn" to="/portal/beneficiaries/register">
+        <Link data-edit-only className="btn" to="/portal/beneficiaries/register">
           Register beneficiary
         </Link>
-        <Link className="btn btn-primary" to="/portal/enrollments/new">
+        <Link data-edit-only className="btn btn-primary" to="/portal/enrollments/new">
           Create enrolment
         </Link>
       </div>

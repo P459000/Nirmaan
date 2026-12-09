@@ -19,3 +19,9 @@ export const updateBeneficiary = async (beneficiaryId, payload) => {
   const response = await api.put(`/beneficiaries/${beneficiaryId}`, payload);
   return response.data?.data;
 };
+
+// Scores possible duplicates on the server. Saves nothing.
+export const checkBeneficiaryMatches = async (payload) => {
+  const response = await api.post("/beneficiaries/match-check", payload);
+  return response.data?.data || { matches: [], idProofTypes: [] };
+};

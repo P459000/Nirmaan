@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Calendar, GraduationCap, Mail, Map, MapPin, Phone, UserRound } from "lucide-react";
+import { Calendar, GraduationCap, HandHeart, Mail, Map, MapPin, Phone, UserRound } from "lucide-react";
+import { DONOR_TYPE_LABELS, getDonors } from "../services/donorService";
 
 const initialState = {
   firstName: "",
@@ -12,6 +13,9 @@ const initialState = {
   district: "",
   city: "",
   educationLevel: "",
+  fatherName: "",
+  apaarId: "",
+  donorId: "",
   consentGiven: false,
 };
 
@@ -23,6 +27,11 @@ function BeneficiaryForm({
   serverError,
 }) {
   const [form, setForm] = useState(initialValues || initialState);
+  const [donors, setDonors] = useState([]);
+
+  useEffect(() => {
+    getDonors().then(setDonors).catch(() => setDonors([]));
+  }, []);
 
   useEffect(() => {
     if (initialValues) {
@@ -142,6 +151,60 @@ function BeneficiaryForm({
               onChange={handleChange}
               required
             />
+          </div>
+        </div>
+
+        <div className="form-field">
+          <label className="form-label" htmlFor="beneficiary-father">
+            Father's name
+          </label>
+          <div className="form-control-wrap">
+            <UserRound className="form-control-icon" aria-hidden="true" />
+            <input
+              id="beneficiary-father"
+              className="form-control has-leading-icon"
+              name="fatherName"
+              value={form.fatherName || ""}
+              onChange={handleChange}
+            />
+          </div>
+        </div>
+
+        <div className="form-field">
+          <label className="form-label" htmlFor="beneficiary-apaar">
+            APAAR ID
+          </label>
+          <input
+            id="beneficiary-apaar"
+            className="form-control"
+            name="apaarId"
+            inputMode="numeric"
+            placeholder="12-digit student ID (optional)"
+            value={form.apaarId || ""}
+            onChange={handleChange}
+          />
+        </div>
+
+        <div className="form-field">
+          <label className="form-label" htmlFor="beneficiary-donor">
+            Donor
+          </label>
+          <div className="form-control-wrap">
+            <HandHeart className="form-control-icon" aria-hidden="true" />
+            <select
+              id="beneficiary-donor"
+              className="form-control has-leading-icon"
+              name="donorId"
+              value={form.donorId || ""}
+              onChange={handleChange}
+            >
+              <option value="">No donor</option>
+              {donors.map((donor) => (
+                <option key={donor.donorId} value={donor.donorId}>
+                  {donor.name} ({DONOR_TYPE_LABELS[donor.type] || donor.type})
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 

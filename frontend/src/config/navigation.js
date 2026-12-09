@@ -4,6 +4,7 @@ import {
   File,
   FileBarChart2,
   FileText,
+  HandHeart,
   History,
   LayoutGrid,
   Link2,
@@ -77,7 +78,7 @@ export const trackerNavigation = [
     to: "/admin/systems",
     icon: Monitor,
     group: "Admin",
-    roles: ["ADMIN"],
+    roles: ["ADMIN", "PROGRAMME_OPERATOR"],
   },
   {
     key: "admin-users",
@@ -85,7 +86,7 @@ export const trackerNavigation = [
     to: "/admin/users",
     icon: Users,
     group: "Admin",
-    roles: ["ADMIN"],
+    roles: ["ADMIN", "PROGRAMME_OPERATOR"],
   },
   {
     key: "admin-audit",
@@ -93,7 +94,7 @@ export const trackerNavigation = [
     to: "/admin/audit",
     icon: FileText,
     group: "Admin",
-    roles: ["ADMIN"],
+    roles: ["ADMIN", "PROGRAMME_OPERATOR"],
   },
 ];
 
@@ -109,12 +110,19 @@ export const portalNavigation = [
     label: "Register Student",
     to: "/portal/beneficiaries/register",
     icon: UserPen,
+    roles: ["ADMIN", "PROGRAMME_OPERATOR"],
   },
   {
     key: "beneficiaries",
     label: "Beneficiaries",
     to: "/portal/beneficiaries",
     icon: Users,
+  },
+  {
+    key: "donors",
+    label: "Donors",
+    to: "/portal/donors",
+    icon: HandHeart,
   },
   {
     key: "enrollments",

@@ -46,6 +46,26 @@ const duplicateReviewSchema = new mongoose.Schema(
       default: "",
       index: true,
     },
+    matchScore: {
+      type: Number,
+      default: null,
+    },
+    matchBand: {
+      type: String,
+      default: "",
+    },
+    matchBreakdown: {
+      type: [mongoose.Schema.Types.Mixed],
+      default: [],
+    },
+    matchNotes: {
+      type: [String],
+      default: [],
+    },
+    idProof: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
     status: {
       type: String,
       trim: true,

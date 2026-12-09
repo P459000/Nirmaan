@@ -11,6 +11,9 @@ import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { useAuth } from "./context/AuthContext";
 
+// Viewers are read only: they cannot open create or update pages.
+const EDIT_ROLES = ["ADMIN", "PROGRAMME_OPERATOR"];
+
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const ShellPlaceholderPage = lazy(() => import("./pages/ShellPlaceholderPage"));
 const UnifiedTrackerDashboardPage = lazy(() =>
@@ -74,6 +77,7 @@ const PortalBeneficiaryDetailPage = lazy(() =>
   import("./pages/portal/PortalBeneficiaryDetailPage"),
 );
 const PortalProgrammesPage = lazy(() => import("./pages/portal/PortalProgrammesPage"));
+const PortalDonorsPage = lazy(() => import("./pages/portal/PortalDonorsPage"));
 const PortalProgrammeDetailPage = lazy(() =>
   import("./pages/portal/PortalProgrammeDetailPage"),
 );
@@ -203,7 +207,7 @@ function AppRoutes() {
             <Route path="beneficiaries" element={<UnifiedTrackerBeneficiariesPage />} />
             <Route
               path="beneficiaries/register"
-              element={<PortalRegisterBeneficiaryPage />}
+              element={<ProtectedRoute allowedRoles={EDIT_ROLES}><PortalRegisterBeneficiaryPage /></ProtectedRoute>}
             />
             <Route
               path="beneficiaries/:beneficiaryId"
@@ -251,23 +255,24 @@ function AppRoutes() {
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<PortalDashboardPage />} />
             <Route path="beneficiaries" element={<PortalBeneficiariesPage />} />
-            <Route path="beneficiaries/register" element={<PortalRegisterBeneficiaryPage />} />
+            <Route path="beneficiaries/register" element={<ProtectedRoute allowedRoles={EDIT_ROLES}><PortalRegisterBeneficiaryPage /></ProtectedRoute>} />
             <Route
               path="beneficiaries/:beneficiaryId"
               element={<PortalBeneficiaryDetailPage />}
             />
+            <Route path="donors" element={<PortalDonorsPage />} />
             <Route path="programmes" element={<PortalProgrammesPage />} />
             <Route path="programmes/:programCode" element={<PortalProgrammeDetailPage />} />
             <Route path="enrollments" element={<PortalEnrollmentsPage />} />
-            <Route path="enrollments/new" element={<PortalCreateEnrollmentPage />} />
+            <Route path="enrollments/new" element={<ProtectedRoute allowedRoles={EDIT_ROLES}><PortalCreateEnrollmentPage /></ProtectedRoute>} />
             <Route path="enrollments/:enrollmentId" element={<PortalEnrollmentDetailPage />} />
             <Route
               path="enrollments/:enrollmentId/update-status"
-              element={<PortalUpdateStatusPage />}
+              element={<ProtectedRoute allowedRoles={EDIT_ROLES}><PortalUpdateStatusPage /></ProtectedRoute>}
             />
             <Route
               path="enrollments/:enrollmentId/milestones/new"
-              element={<PortalRecordMilestonePage />}
+              element={<ProtectedRoute allowedRoles={EDIT_ROLES}><PortalRecordMilestonePage /></ProtectedRoute>}
             />
             <Route path="updates" element={<PortalUpdatesHistoryPage />} />
             {portalPlaceholderRoutes.map((path) => (
@@ -289,7 +294,7 @@ function AppRoutes() {
             element={
               <ProtectedRoute
                 allowedWorkspaces={["tracker"]}
-                allowedRoles={["ADMIN", "DATA_STEWARD"]}
+                allowedRoles={["ADMIN", "PROGRAMME_OPERATOR"]}
               >
                 <TrackerLayout />
               </ProtectedRoute>
@@ -305,7 +310,7 @@ function AppRoutes() {
             <Route
               path="systems"
               element={
-                <ProtectedRoute allowedRoles={["ADMIN"]}>
+                <ProtectedRoute allowedRoles={["ADMIN", "PROGRAMME_OPERATOR"]}>
                   <AdminSystemsPage />
                 </ProtectedRoute>
               }
@@ -313,7 +318,7 @@ function AppRoutes() {
             <Route
               path="users"
               element={
-                <ProtectedRoute allowedRoles={["ADMIN"]}>
+                <ProtectedRoute allowedRoles={["ADMIN", "PROGRAMME_OPERATOR"]}>
                   <AdminUsersPage />
                 </ProtectedRoute>
               }
@@ -321,7 +326,7 @@ function AppRoutes() {
             <Route
               path="audit"
               element={
-                <ProtectedRoute allowedRoles={["ADMIN"]}>
+                <ProtectedRoute allowedRoles={["ADMIN", "PROGRAMME_OPERATOR"]}>
                   <AdminAuditLogPage />
                 </ProtectedRoute>
               }

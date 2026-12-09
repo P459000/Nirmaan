@@ -257,7 +257,7 @@ describe("Backend API comprehensive tests", () => {
     expect(response.body.errors).toContain("Aadhaar number must be a 12-digit number");
   });
 
-  it("POST /api/beneficiaries rejects duplicate phone or email", async () => {
+  it("POST /api/beneficiaries blocks a HIGH match on name, date of birth and mobile", async () => {
     const token = await loginAndGetToken("operator");
     const payload = createBeneficiaryPayload("13");
 
@@ -269,14 +269,18 @@ describe("Backend API comprehensive tests", () => {
     const duplicateResponse = await request(app)
       .post("/api/beneficiaries")
       .set("Authorization", `Bearer ${token}`)
-      .send({ ...payload, email: "other@example.com" });
+      .send({ ...payload, email: "other@example.com", aadhaarNumber: "999999999913" });
 
     expect(duplicateResponse.statusCode).toBe(409);
     expect(duplicateResponse.body.success).toBe(false);
-    expect(duplicateResponse.body.errors).toContain("Phone number already exists");
+    expect(duplicateResponse.body.errors[0]).toMatch(/Possible duplicate of BEN-\d+: \d+% match \(HIGH\)/);
+    const [match] = duplicateResponse.body.metadata.matches;
+    expect(match.band).toBe("HIGH");
+    const apaar = match.breakdown.find((item) => item.field === "apaarId");
+    expect(apaar.result).toBe("NOT_COMPARED");
   });
 
-  it("POST /api/beneficiaries rejects duplicate aadhaar number", async () => {
+  it("POST /api/beneficiaries ignores Aadhaar for duplicate checks", async () => {
     const token = await loginAndGetToken("operator");
     const payload = createBeneficiaryPayload("31");
 
@@ -285,17 +289,110 @@ describe("Backend API comprehensive tests", () => {
       .set("Authorization", `Bearer ${token}`)
       .send(payload);
 
-    const duplicateResponse = await request(app)
+    const response = await request(app)
       .post("/api/beneficiaries")
       .set("Authorization", `Bearer ${token}`)
       .send({
         ...createBeneficiaryPayload("32"),
+        firstName: "Sneha",
+        lastName: "Reddy",
+        dateOfBirth: "2003-01-20",
         aadhaarNumber: payload.aadhaarNumber,
       });
 
-    expect(duplicateResponse.statusCode).toBe(409);
-    expect(duplicateResponse.body.success).toBe(false);
-    expect(duplicateResponse.body.errors).toContain("Aadhaar number already exists");
+    expect(response.statusCode).toBe(201);
+  });
+
+  it("POST /api/beneficiaries allows a likely duplicate after a manual ID proof check", async () => {
+    const token = await loginAndGetToken("operator");
+    const payload = createBeneficiaryPayload("33");
+
+    await request(app)
+      .post("/api/beneficiaries")
+      .set("Authorization", `Bearer ${token}`)
+      .send(payload);
+
+    const twin = { ...payload, email: "twin33@example.com" };
+
+    const blocked = await request(app)
+      .post("/api/beneficiaries")
+      .set("Authorization", `Bearer ${token}`)
+      .send(twin);
+    expect(blocked.statusCode).toBe(409);
+
+    const incomplete = await request(app)
+      .post("/api/beneficiaries")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ ...twin, idProof: { documentType: "BIRTH_CERTIFICATE", verified: false } });
+    expect(incomplete.statusCode).toBe(409);
+
+    const allowed = await request(app)
+      .post("/api/beneficiaries")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        ...twin,
+        idProof: {
+          documentType: "BIRTH_CERTIFICATE",
+          documentLast4: "AB-123456",
+          verified: true,
+        },
+      });
+    expect(allowed.statusCode).toBe(201);
+    expect(allowed.body.data.identityVerification.documentLast4).toBe("3456");
+    expect(allowed.body.data.identityVerification.reason).toBe("POSSIBLE_DUPLICATE_OVERRIDE");
+  });
+
+  it("POST /api/beneficiaries/match-check scores APAAR, father's name and name variants", async () => {
+    const token = await loginAndGetToken("operator");
+    const payload = {
+      ...createBeneficiaryPayload("34"),
+      firstName: "Mohd",
+      lastName: "Imran",
+      fatherName: "Abdul Rahim",
+      apaarId: "123456789034",
+    };
+
+    const created = await request(app)
+      .post("/api/beneficiaries")
+      .set("Authorization", `Bearer ${token}`)
+      .send(payload);
+    expect(created.statusCode).toBe(201);
+
+    const variant = await request(app)
+      .post("/api/beneficiaries/match-check")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        firstName: "Mohammed",
+        lastName: "Imran",
+        dateOfBirth: payload.dateOfBirth,
+        fatherName: "Abdul Raheem",
+      });
+    expect(variant.statusCode).toBe(200);
+    const best = variant.body.data.matches[0];
+    expect(best.beneficiaryId).toBe(created.body.data.beneficiaryId);
+    expect(best.band).toBe("HIGH");
+    expect(variant.body.data.idProofTypes.length).toBeGreaterThan(5);
+
+    const otherApaar = await request(app)
+      .post("/api/beneficiaries/match-check")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        firstName: "Mohammed",
+        lastName: "Imran",
+        dateOfBirth: payload.dateOfBirth,
+        fatherName: "Abdul Rahim",
+        apaarId: "999999999999",
+      });
+    const capped = otherApaar.body.data.matches[0];
+    expect(capped.score).toBeLessThanOrEqual(40);
+    expect(capped.band).toBe("LOW");
+
+    const sameApaar = await request(app)
+      .post("/api/beneficiaries")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ ...createBeneficiaryPayload("35"), firstName: "Zara", apaarId: payload.apaarId });
+    expect(sameApaar.statusCode).toBe(409);
+    expect(sameApaar.body.errors[0]).toMatch(/APAAR ID already belongs to/);
   });
 
   it("POST /api/enrollments blocks duplicate active enrollment", async () => {
@@ -578,6 +675,7 @@ describe("Backend API comprehensive tests", () => {
       .set("Authorization", `Bearer ${adminToken}`)
       .send({
         action: "CONFIRM_NEW",
+        idProof: { documentType: "SCHOOL_ID", documentLast4: "7781", verified: true },
         notes: "Confirmed as a new profile",
       });
 
@@ -630,7 +728,7 @@ describe("Backend API comprehensive tests", () => {
 
   it("GET /api/tracker/audit-logs returns referral audit entries", async () => {
     const operatorToken = await loginAndGetToken("operator");
-    const stewardToken = await loginAndGetToken("steward");
+    const stewardToken = await loginAndGetToken("operator");
 
     const beneficiaryResponse = await request(app)
       .post("/api/beneficiaries")
@@ -665,7 +763,7 @@ describe("Backend API comprehensive tests", () => {
     expect(auditResponse.body.data[0].entityType).toBe("REFERRAL");
   });
 
-  it("TRACKER_VIEWER cannot create referrals", async () => {
+  it("VIEWER cannot create referrals", async () => {
     const operatorToken = await loginAndGetToken("operator");
     const viewerToken = await loginAndGetToken("viewer");
 
@@ -688,7 +786,7 @@ describe("Backend API comprehensive tests", () => {
     expect(response.body.success).toBe(false);
   });
 
-  it("TRACKER_VIEWER cannot run duplicate detection", async () => {
+  it("VIEWER cannot run duplicate detection", async () => {
     const viewerToken = await loginAndGetToken("viewer");
 
     const response = await request(app)
@@ -704,7 +802,7 @@ describe("Backend API comprehensive tests", () => {
     expect(response.body.success).toBe(false);
   });
 
-  it("PROGRAMME_OPERATOR cannot decide duplicate reviews", async () => {
+  it("PROGRAMME_OPERATOR can decide duplicate reviews", async () => {
     const operatorToken = await loginAndGetToken("operator");
 
     const beneficiaryPayload = createBeneficiaryPayload("22");
@@ -718,7 +816,8 @@ describe("Backend API comprehensive tests", () => {
       .set("Authorization", `Bearer ${operatorToken}`)
       .send({
         beneficiaryId: "BEN-INCOMING-3",
-        aadhaarNumber: "777777777773",
+        fullName: `${beneficiaryPayload.firstName} ${beneficiaryPayload.lastName}`,
+        dateOfBirth: beneficiaryPayload.dateOfBirth,
         phone: beneficiaryPayload.phone,
       });
 
@@ -729,29 +828,31 @@ describe("Backend API comprehensive tests", () => {
       .set("Authorization", `Bearer ${operatorToken}`)
       .send({
         action: "CONFIRM_NEW",
-        notes: "Operator should be forbidden",
+        idProof: { documentType: "SCHOOL_ID", documentLast4: "7781", verified: true },
+        notes: "Operator can decide",
       });
 
-    expect(decisionResponse.statusCode).toBe(403);
-    expect(decisionResponse.body.success).toBe(false);
+    expect(decisionResponse.statusCode).toBe(200);
+    expect(decisionResponse.body.data.status).toBe("CONFIRMED_NEW");
   });
 
-  it("PROGRAMME_OPERATOR cannot create integration configs", async () => {
+  it("PROGRAMME_OPERATOR can create integration configs", async () => {
     const operatorToken = await loginAndGetToken("operator");
 
     const response = await request(app)
       .post("/api/tracker/integrations/configs")
       .set("Authorization", `Bearer ${operatorToken}`)
       .send({
-        integrationName: "Forbidden Integration",
+        integrationName: "Operator Integration",
         programmeCode: properties.programs.codes.skillDevelopment,
+        webhookUrl: "https://example.org/webhooks/skills",
+        webhookSecret: "demo-secret",
       });
 
-    expect(response.statusCode).toBe(403);
-    expect(response.body.success).toBe(false);
+    expect(response.statusCode).toBe(201);
   });
 
-  it("TRACKER_VIEWER cannot read audit logs", async () => {
+  it("VIEWER cannot read audit logs", async () => {
     const viewerToken = await loginAndGetToken("viewer");
 
     const response = await request(app)
@@ -762,7 +863,7 @@ describe("Backend API comprehensive tests", () => {
     expect(response.body.success).toBe(false);
   });
 
-  it("TRACKER_VIEWER cannot run admin-only reconciliation", async () => {
+  it("VIEWER cannot run admin-only reconciliation", async () => {
     const token = await loginAndGetToken("viewer");
 
     const response = await request(app)
@@ -773,7 +874,7 @@ describe("Backend API comprehensive tests", () => {
     expect(response.body.success).toBe(false);
   });
 
-  it("TRACKER_VIEWER cannot create beneficiaries", async () => {
+  it("VIEWER cannot create beneficiaries", async () => {
     const token = await loginAndGetToken("viewer");
 
     const response = await request(app)
@@ -792,4 +893,133 @@ describe("Backend API comprehensive tests", () => {
     expect(response.body.success).toBe(false);
     expect(response.body.message).toBe("Route not found");
   });
+  it("ADMIN creates a user with a role, and the new user can sign in", async () => {
+    const adminToken = await loginAndGetToken("admin");
+
+    const created = await request(app)
+      .post("/api/users")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        username: "field.officer",
+        fullName: "Field Officer",
+        email: "field@nirmaan.demo",
+        role: "VIEWER",
+        password: "Field@1234",
+      });
+
+    expect(created.statusCode).toBe(201);
+    expect(created.body.data.userId).toMatch(/^USR-\d+$/);
+    expect(created.body.data.role).toBe("VIEWER");
+    expect(created.body.data.passwordHash).toBeUndefined();
+
+    const duplicate = await request(app)
+      .post("/api/users")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ username: "Field.Officer", fullName: "X", role: "VIEWER", password: "Field@1234" });
+    expect(duplicate.statusCode).toBe(409);
+
+    const login = await request(app)
+      .post("/api/auth/login")
+      .send({ username: "field.officer", password: "Field@1234" });
+    expect(login.statusCode).toBe(200);
+    expect(login.body.data.user.role).toBe("VIEWER");
+  });
+
+  it("ADMIN changes a role and it applies to the existing token at once", async () => {
+    const adminToken = await loginAndGetToken("admin");
+
+    const created = await request(app)
+      .post("/api/users")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ username: "promote.me", fullName: "Promote Me", role: "VIEWER", password: "Promote@123" });
+
+    const login = await request(app)
+      .post("/api/auth/login")
+      .send({ username: "promote.me", password: "Promote@123" });
+    const userToken = login.body.data.accessToken;
+
+    const beforeChange = await request(app)
+      .post("/api/beneficiaries")
+      .set("Authorization", `Bearer ${userToken}`)
+      .send(createBeneficiaryPayload("41"));
+    expect(beforeChange.statusCode).toBe(403);
+
+    const promoted = await request(app)
+      .patch(`/api/users/${created.body.data.userId}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ role: "PROGRAMME_OPERATOR" });
+    expect(promoted.statusCode).toBe(200);
+
+    const afterChange = await request(app)
+      .post("/api/beneficiaries")
+      .set("Authorization", `Bearer ${userToken}`)
+      .send(createBeneficiaryPayload("41"));
+    expect(afterChange.statusCode).toBe(201);
+
+    const deactivated = await request(app)
+      .patch(`/api/users/${created.body.data.userId}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ active: false });
+    expect(deactivated.statusCode).toBe(200);
+
+    const blocked = await request(app)
+      .get("/api/beneficiaries")
+      .set("Authorization", `Bearer ${userToken}`);
+    expect(blocked.statusCode).toBe(401);
+  });
+
+  it("ADMIN cannot remove the last active admin", async () => {
+    const adminToken = await loginAndGetToken("admin");
+    const list = await request(app).get("/api/users").set("Authorization", `Bearer ${adminToken}`);
+    const admin = list.body.data.users.find((item) => item.username === "admin");
+
+    const response = await request(app)
+      .patch(`/api/users/${admin.userId}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ role: "VIEWER" });
+
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("PROGRAMME_OPERATOR can list users but cannot create users or change roles", async () => {
+    const operatorToken = await loginAndGetToken("operator");
+
+    const list = await request(app).get("/api/users").set("Authorization", `Bearer ${operatorToken}`);
+    expect(list.statusCode).toBe(200);
+    expect(list.body.data.roles).toEqual(["ADMIN", "PROGRAMME_OPERATOR", "VIEWER"]);
+
+    const create = await request(app)
+      .post("/api/users")
+      .set("Authorization", `Bearer ${operatorToken}`)
+      .send({ username: "sneaky", fullName: "Sneaky", role: "ADMIN", password: "Sneaky@123" });
+    expect(create.statusCode).toBe(403);
+
+    const target = list.body.data.users.find((item) => item.username === "operator");
+    const promote = await request(app)
+      .patch(`/api/users/${target.userId}`)
+      .set("Authorization", `Bearer ${operatorToken}`)
+      .send({ role: "ADMIN" });
+    expect(promote.statusCode).toBe(403);
+  });
+
+  it("VIEWER can read data but cannot see the admin section or users", async () => {
+    const viewerToken = await loginAndGetToken("viewer");
+
+    const beneficiaries = await request(app)
+      .get("/api/beneficiaries")
+      .set("Authorization", `Bearer ${viewerToken}`);
+    expect(beneficiaries.statusCode).toBe(200);
+
+    const donors = await request(app).get("/api/donors").set("Authorization", `Bearer ${viewerToken}`);
+    expect(donors.statusCode).toBe(200);
+
+    const users = await request(app).get("/api/users").set("Authorization", `Bearer ${viewerToken}`);
+    expect(users.statusCode).toBe(403);
+
+    const configs = await request(app)
+      .get("/api/tracker/integrations/configs")
+      .set("Authorization", `Bearer ${viewerToken}`);
+    expect(configs.statusCode).toBe(403);
+  });
+
 });

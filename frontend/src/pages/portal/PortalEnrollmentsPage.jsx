@@ -96,7 +96,7 @@ function PortalEnrollmentsPage() {
           <p>Create, review, and update beneficiary participation and milestone records</p>
         </div>
         <div className="portal-dash-header-actions">
-          <Link className="btn btn-primary portal-cta-btn" to="/portal/enrollments/new">
+          <Link data-edit-only className="btn btn-primary portal-cta-btn" to="/portal/enrollments/new">
             <Plus size={15} aria-hidden="true" />
             <span>Create Enrollment</span>
           </Link>
@@ -268,14 +268,14 @@ function PortalEnrollmentsPage() {
                           <span>View</span>
                           <ArrowUpRight size={12} aria-hidden="true" />
                         </Link>
-                        <Link
+                        <Link data-edit-only
                           className="portal-enroll-action-pill"
                           to={`/portal/enrollments/${enrollment.enrollmentId}/update-status`}
                         >
                           <RefreshCw size={12} aria-hidden="true" />
                           <span>Status</span>
                         </Link>
-                        <Link
+                        <Link data-edit-only
                           className="portal-enroll-action-pill is-accent"
                           to={`/portal/enrollments/${enrollment.enrollmentId}/milestones/new`}
                         >

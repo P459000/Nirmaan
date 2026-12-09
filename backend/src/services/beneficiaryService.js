@@ -3,6 +3,8 @@ const Counter = require("../models/Counter");
 const { sendProgrammeWebhookEvent } = require("./webhookDispatcherService");
 const { logAudit } = require("./auditService");
 const properties = require("../config/properties");
+const { resolveDonorReference } = require("./donorService");
+const { findPotentialMatches, normalizeIdProof } = require("./duplicateReviewService");
 
 const PHONE_REGEX = /^\d{10}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -19,6 +21,11 @@ const toBeneficiaryDto = (beneficiary) => ({
   aadhaarNumber: beneficiary.aadhaarNumber,
   location: beneficiary.location,
   educationLevel: beneficiary.educationLevel,
+  fatherName: beneficiary.fatherName || "",
+  apaarId: beneficiary.apaarId || "",
+  identityVerification: beneficiary.identityVerification || null,
+  donorId: beneficiary.donorId || "",
+  donorName: beneficiary.donorName || "",
   consentGiven: beneficiary.consentGiven,
   createdAt: beneficiary.createdAt,
   updatedAt: beneficiary.updatedAt,
@@ -69,12 +76,17 @@ const normalizePayload = (payload) => ({
   phone: cleanOptional(payload.phone),
   email: cleanOptional(payload.email)?.toLowerCase(),
   aadhaarNumber: normalizeAadhaar(payload.aadhaarNumber),
+  fatherName: payload.fatherName === undefined ? undefined : String(payload.fatherName || "").trim(),
+  apaarId: payload.apaarId === undefined ? undefined : String(payload.apaarId || "").replace(/\D/g, ""),
   location: {
     state: payload.location?.state?.trim() || undefined,
     district: payload.location?.district?.trim() || undefined,
     city: payload.location?.city?.trim() || undefined,
   },
   educationLevel: payload.educationLevel?.trim(),
+  // The client sends only donorId. The service copies the donor name from the Donor record.
+  donorId:
+    payload.donorId === undefined ? undefined : String(payload.donorId || "").trim().toUpperCase(),
   consentGiven: payload.consentGiven,
 });
 
@@ -120,6 +132,12 @@ const validatePayload = (payload, isUpdate = false) => {
     }
   }
 
+  if (payload.apaarId) {
+    if (!/^\d{12}$/.test(payload.apaarId)) {
+      errors.push("APAAR ID must be a 12-digit number");
+    }
+  }
+
   if (!isUpdate || payload.location !== undefined) {
     if (!payload.location?.state || !payload.location?.district || !payload.location?.city) {
       errors.push("State, district, and city are required");
@@ -141,68 +159,50 @@ const validatePayload = (payload, isUpdate = false) => {
   return errors;
 };
 
-const ensureNoDuplicateIdentity = async ({
-  phone,
-  email,
-  aadhaarNumber,
-  excludeBeneficiaryId,
-}) => {
-  const checks = [];
+// Checks for a likely duplicate by match score (name, date of birth,
+// father's name, APAAR ID, mobile, email). Aadhaar is not used.
+// HIGH or MEDIUM matches block the save, unless staff checked an ID proof.
+const BLOCKING_BANDS = ["HIGH", "MEDIUM"];
 
-  if (phone) {
-    checks.push({ phone });
+const ensureNoDuplicateIdentity = async (person, { excludeBeneficiaryId, idProof } = {}) => {
+  // APAAR is unique per student. The same APAAR on two records is always an error.
+  if (person.apaarId) {
+    const apaarQuery = { apaarId: person.apaarId };
+    if (excludeBeneficiaryId) apaarQuery.beneficiaryId = { $ne: excludeBeneficiaryId };
+    const sameApaar = await Beneficiary.findOne(apaarQuery).lean();
+    if (sameApaar) {
+      const error = new Error("Duplicate identity details found");
+      error.statusCode = 409;
+      error.errors = [`APAAR ID already belongs to ${sameApaar.beneficiaryId}`];
+      error.metadata = { duplicateBeneficiaryId: sameApaar.beneficiaryId, matches: [] };
+      throw error;
+    }
   }
 
-  if (email) {
-    checks.push({ email });
+  const matches = await findPotentialMatches(person, { excludeBeneficiaryId });
+  const blocking = matches.filter((item) => BLOCKING_BANDS.includes(item.band));
+
+  if (!blocking.length || idProof) {
+    return { matches, overridden: Boolean(blocking.length && idProof) };
   }
 
-  if (aadhaarNumber) {
-    checks.push({ aadhaarNumber });
-  }
-
-  if (!checks.length) {
-    return;
-  }
-
-  const query = { $or: checks };
-
-  if (excludeBeneficiaryId) {
-    query.beneficiaryId = { $ne: excludeBeneficiaryId };
-  }
-
-  const existing = await Beneficiary.findOne(query).lean();
-
-  if (!existing) {
-    return;
-  }
-
-  const duplicateErrors = [];
-
-  if (phone && existing.phone === phone) {
-    duplicateErrors.push("Phone number already exists");
-  }
-
-  if (email && existing.email === email) {
-    duplicateErrors.push("Email already exists");
-  }
-
-  if (aadhaarNumber && existing.aadhaarNumber === aadhaarNumber) {
-    duplicateErrors.push("Aadhaar number already exists");
-  }
+  const duplicateErrors = blocking.map(
+    (item) => `Possible duplicate of ${item.beneficiaryId}: ${item.score}% match (${item.band})`,
+  );
 
   const error = new Error("Duplicate identity details found");
   error.statusCode = 409;
   error.errors = duplicateErrors;
   error.metadata = {
-    duplicateBeneficiaryId: existing.beneficiaryId,
+    duplicateBeneficiaryId: blocking[0].beneficiaryId,
+    matches,
   };
 
   await logAudit({
     action: "DUPLICATE_DETECTED",
     source: properties.webhook.sourceSystem,
     entityType: "BENEFICIARY",
-    entityId: existing.beneficiaryId,
+    entityId: blocking[0].beneficiaryId,
     metadata: {
       duplicateErrors,
     },
@@ -222,7 +222,7 @@ const generateBeneficiaryId = async () => {
   return `BEN-${serial}`;
 };
 
-const createBeneficiary = async (payload) => {
+const createBeneficiary = async (payload, actor = "SYSTEM") => {
   const normalized = normalizePayload(payload);
   const errors = validatePayload(normalized);
 
@@ -233,18 +233,31 @@ const createBeneficiary = async (payload) => {
     throw error;
   }
 
-  await ensureNoDuplicateIdentity({
-    phone: normalized.phone,
-    email: normalized.email,
-    aadhaarNumber: normalized.aadhaarNumber,
-  });
+  // Staff send idProof only after they check a document by hand.
+  const idProof = normalizeIdProof(payload.idProof);
+  const duplicateCheck = await ensureNoDuplicateIdentity(normalized, { idProof });
 
+  const donor = await resolveDonorReference(normalized.donorId);
   const beneficiaryId = await generateBeneficiaryId();
 
   const beneficiary = await Beneficiary.create({
     ...normalized,
+    ...donor,
     beneficiaryId,
     dateOfBirth: new Date(normalized.dateOfBirth),
+    identityVerification: idProof
+      ? {
+          ...idProof,
+          checkedBy: actor,
+          checkedAt: new Date(),
+          reason: duplicateCheck.overridden ? "POSSIBLE_DUPLICATE_OVERRIDE" : "MANUAL_CHECK",
+          matchesAtRegistration: duplicateCheck.matches.map((item) => ({
+            beneficiaryId: item.beneficiaryId,
+            score: item.score,
+            band: item.band,
+          })),
+        }
+      : null,
   });
 
   await sendProgrammeWebhookEvent({
@@ -288,6 +301,7 @@ const listBeneficiaries = async (filters) => {
       { beneficiaryId: regex },
       { firstName: regex },
       { lastName: regex },
+      { donorName: regex },
       { phone: regex },
       { email: regex },
       { aadhaarNumber: regex },
@@ -329,14 +343,26 @@ const updateBeneficiaryByBeneficiaryId = async (beneficiaryId, payload) => {
     return null;
   }
 
-  await ensureNoDuplicateIdentity({
-    phone: normalized.phone,
-    email: normalized.email,
-    aadhaarNumber: normalized.aadhaarNumber,
-    excludeBeneficiaryId: existing.beneficiaryId,
-  });
+  // An edit changes a known person, so only the APAAR ID must stay unique.
+  if (normalized.apaarId) {
+    const sameApaar = await Beneficiary.findOne({
+      apaarId: normalized.apaarId,
+      beneficiaryId: { $ne: existing.beneficiaryId },
+    }).lean();
+    if (sameApaar) {
+      const error = new Error("Duplicate identity details found");
+      error.statusCode = 409;
+      error.errors = [`APAAR ID already belongs to ${sameApaar.beneficiaryId}`];
+      error.metadata = { duplicateBeneficiaryId: sameApaar.beneficiaryId };
+      throw error;
+    }
+  }
 
   const updates = omitUndefinedDeep({ ...normalized });
+
+  if (normalized.donorId !== undefined) {
+    Object.assign(updates, await resolveDonorReference(normalized.donorId));
+  }
 
   if (normalized.dateOfBirth) {
     updates.dateOfBirth = new Date(normalized.dateOfBirth);

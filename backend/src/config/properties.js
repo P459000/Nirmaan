@@ -19,7 +19,7 @@ const properties = {
     jwtSecret: "nirmaan-jwt-secret",
     internalServiceSecret: "nirmaan-internal-service-secret",
     tokenExpiresIn: "8h",
-    roles: ["ADMIN", "PROGRAMME_OPERATOR", "DATA_STEWARD", "TRACKER_VIEWER"],
+    roles: ["ADMIN", "PROGRAMME_OPERATOR", "VIEWER"],
     demoUsers: [
       {
         username: "admin",
@@ -34,15 +34,9 @@ const properties = {
         passwordHash: "$2b$10$NAc15a4JrQTAvRuAAKatp.SDONRw3FJ/mt8kVtvE94bupvec7q7cG",
       },
       {
-        username: "steward",
-        fullName: "Data Steward",
-        role: "DATA_STEWARD",
-        passwordHash: "$2b$10$NAc15a4JrQTAvRuAAKatp.SDONRw3FJ/mt8kVtvE94bupvec7q7cG",
-      },
-      {
         username: "viewer",
-        fullName: "Tracker Viewer",
-        role: "TRACKER_VIEWER",
+        fullName: "Viewer",
+        role: "VIEWER",
         passwordHash: "$2b$10$NAc15a4JrQTAvRuAAKatp.SDONRw3FJ/mt8kVtvE94bupvec7q7cG",
       },
     ],
