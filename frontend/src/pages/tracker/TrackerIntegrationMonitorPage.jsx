@@ -335,7 +335,7 @@ function TrackerIntegrationMonitorPage() {
             <span>Reconciliation</span>
             <ArrowRight size={14} aria-hidden="true" />
           </Link>
-          <button type="button" className="btn btn-primary tracker-integrations-retry-all-btn" onClick={onRetryFailedEvents}>
+          <button data-edit-only type="button" className="btn btn-primary tracker-integrations-retry-all-btn" onClick={onRetryFailedEvents}>
             <RotateCw size={14} aria-hidden="true" />
             <span>Retry Failed</span>
           </button>
@@ -592,7 +592,7 @@ function TrackerIntegrationMonitorPage() {
                           <ArrowRight size={13} aria-hidden="true" />
                         </Link>
                         {item.processingStatus === "FAILED" ? (
-                          <button
+                          <button data-edit-only
                             type="button"
                             className="tracker-integrations-row-retry-btn"
                             disabled={retryingId === item.eventId}

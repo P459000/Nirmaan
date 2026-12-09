@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Flag,
   GraduationCap,
+  HandHeart,
   Languages,
   Mail,
   Map,
@@ -23,8 +24,10 @@ import {
   Users,
 } from "lucide-react";
 import { formatProgramLabel } from "../../config/constants";
-import { createBeneficiary, getBeneficiaries } from "../../services/beneficiaryService";
+import { checkBeneficiaryMatches, createBeneficiary } from "../../services/beneficiaryService";
+import DuplicateMatchList, { IdProofCheck } from "../../components/DuplicateMatchList";
 import { getPrograms } from "../../services/programService";
+import { DONOR_TYPE_LABELS, getDonors } from "../../services/donorService";
 import { maskAadhaar } from "../tracker/trackerUtils";
 
 const steps = [
@@ -48,6 +51,8 @@ const initialForm = {
   lastName: "",
   dateOfBirth: "",
   aadhaarNumber: "",
+  fatherName: "",
+  apaarId: "",
   preferredLanguage: "",
   phone: "",
   email: "",
@@ -65,9 +70,12 @@ const initialForm = {
   cohort: "",
   startDate: "",
   coordinatorName: "",
+  donorId: "",
   eligibilityNotes: "",
   consentGiven: false,
 };
+
+const emptyIdProof = { documentType: "", documentLast4: "", notes: "", verified: false };
 
 const getInitials = (firstName = "", lastName = "") => {
   const initials = [firstName, lastName]
@@ -84,7 +92,10 @@ function PortalRegisterBeneficiaryPage() {
   const [step, setStep] = useState(0);
   const [form, setForm] = useState(initialForm);
   const [programs, setPrograms] = useState([]);
+  const [donors, setDonors] = useState([]);
   const [possibleDuplicates, setPossibleDuplicates] = useState([]);
+  const [idProofTypes, setIdProofTypes] = useState([]);
+  const [idProof, setIdProof] = useState(emptyIdProof);
   const [savingDraft, setSavingDraft] = useState(false);
   const [draftNotice, setDraftNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -92,6 +103,7 @@ function PortalRegisterBeneficiaryPage() {
 
   useEffect(() => {
     getPrograms().then(setPrograms).catch(() => setPrograms([]));
+    getDonors().then(setDonors).catch(() => setDonors([]));
   }, []);
 
   const isStepComplete = (targetStep) => {
@@ -112,16 +124,32 @@ function PortalRegisterBeneficiaryPage() {
     }));
   };
 
+  // The server scores each possible match on name, date of birth,
+  // father's name, APAAR ID, mobile and email. Aadhaar is not used.
   const detectDuplicates = async () => {
-    const list = await getBeneficiaries({});
-    const matches = list.filter(
-      (item) =>
-        (form.aadhaarNumber && item.aadhaarNumber === form.aadhaarNumber) ||
-        (form.phone && item.phone === form.phone) ||
-        (form.email && item.email && item.email === form.email),
-    );
+    const result = await checkBeneficiaryMatches({
+      firstName: form.firstName,
+      lastName: form.lastName,
+      dateOfBirth: form.dateOfBirth,
+      fatherName: form.fatherName,
+      apaarId: form.apaarId,
+      phone: form.phone,
+      email: form.email,
+    });
 
-    setPossibleDuplicates(matches);
+    setPossibleDuplicates(result.matches);
+    setIdProofTypes(result.idProofTypes);
+    setIdProof(emptyIdProof);
+  };
+
+  const blockingMatches = possibleDuplicates.filter((item) =>
+    ["HIGH", "MEDIUM"].includes(item.band),
+  );
+  const idProofComplete = Boolean(idProof.documentType && idProof.verified);
+
+  const onIdProofChange = (event) => {
+    const { name, value, type, checked } = event.target;
+    setIdProof((current) => ({ ...current, [name]: type === "checkbox" ? checked : value }));
   };
 
   const onNext = async () => {
@@ -165,6 +193,13 @@ function PortalRegisterBeneficiaryPage() {
       return;
     }
 
+    if (blockingMatches.length && !idProofComplete) {
+      setError(
+        "This person may already be registered. Check an ID proof document below, or open the matching record.",
+      );
+      return;
+    }
+
     try {
       setSubmitting(true);
       setError("");
@@ -173,6 +208,9 @@ function PortalRegisterBeneficiaryPage() {
         lastName: form.lastName,
         dateOfBirth: form.dateOfBirth,
         aadhaarNumber: form.aadhaarNumber,
+        fatherName: form.fatherName,
+        apaarId: form.apaarId,
+        idProof: idProofComplete ? idProof : undefined,
         phone: form.phone,
         email: form.email,
         location: {
@@ -181,11 +219,16 @@ function PortalRegisterBeneficiaryPage() {
           city: form.city,
         },
         educationLevel: form.educationLevel,
+        donorId: form.donorId,
         consentGiven: form.consentGiven,
       });
 
       navigate(`${workspaceBasePath}/beneficiaries/${beneficiary.beneficiaryId}`);
     } catch (apiError) {
+      const serverMatches = apiError?.response?.data?.metadata?.matches;
+      if (apiError?.response?.status === 409 && serverMatches?.length) {
+        setPossibleDuplicates(serverMatches);
+      }
       const message =
         apiError?.response?.data?.errors?.join(", ") ||
         apiError?.response?.data?.message ||
@@ -345,6 +388,39 @@ function PortalRegisterBeneficiaryPage() {
                         value={form.aadhaarNumber}
                         onChange={onChange}
                         placeholder="12-digit Aadhaar (optional)"
+                      />
+                    </div>
+                  </div>
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="fatherName">
+                      Father's name
+                    </label>
+                    <div className="form-control-wrap">
+                      <UserRound className="form-control-icon" aria-hidden="true" />
+                      <input
+                        id="fatherName"
+                        className="form-control has-leading-icon"
+                        name="fatherName"
+                        value={form.fatherName}
+                        onChange={onChange}
+                        placeholder="Used for duplicate checks"
+                      />
+                    </div>
+                  </div>
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="apaarId">
+                      APAAR ID
+                    </label>
+                    <div className="form-control-wrap">
+                      <BadgeCheck className="form-control-icon" aria-hidden="true" />
+                      <input
+                        id="apaarId"
+                        className="form-control has-leading-icon"
+                        name="apaarId"
+                        value={form.apaarId}
+                        onChange={onChange}
+                        inputMode="numeric"
+                        placeholder="12-digit student ID (optional)"
                       />
                     </div>
                   </div>
@@ -650,6 +726,32 @@ function PortalRegisterBeneficiaryPage() {
                       />
                     </div>
                   </div>
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="donorId">
+                      Donor
+                    </label>
+                    <div className="form-control-wrap">
+                      <HandHeart className="form-control-icon" aria-hidden="true" />
+                      <select
+                        id="donorId"
+                        className="form-control has-leading-icon"
+                        name="donorId"
+                        value={form.donorId}
+                        onChange={onChange}
+                      >
+                        <option value="">No donor</option>
+                        {donors.map((donor) => (
+                          <option key={donor.donorId} value={donor.donorId}>
+                            {donor.name} ({DONOR_TYPE_LABELS[donor.type] || donor.type})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <small>
+                      Donor not in the list?{" "}
+                      <Link to="/portal/donors">Add it on the Donors page</Link>.
+                    </small>
+                  </div>
                   <div className="form-field form-field-full">
                     <label className="form-label" htmlFor="eligibilityNotes">
                       Eligibility notes
@@ -759,6 +861,12 @@ function PortalRegisterBeneficiaryPage() {
                           <dt>Coordinator</dt>
                           <dd>{form.coordinatorName || "-"}</dd>
                         </div>
+                        <div>
+                          <dt>Donor</dt>
+                          <dd>
+                            {donors.find((donor) => donor.donorId === form.donorId)?.name || "-"}
+                          </dd>
+                        </div>
                       </dl>
                     </article>
                   </div>
@@ -769,22 +877,21 @@ function PortalRegisterBeneficiaryPage() {
                         <AlertTriangle size={17} aria-hidden="true" />
                         <div>
                           <h3>Possible Duplicate Warning ({possibleDuplicates.length})</h3>
-                          <p>Existing records matched Aadhaar, phone, or email. Verify before submitting.</p>
+                          <p>
+                            Match score uses name, date of birth, father's name, APAAR ID, mobile and
+                            email. Fields that are empty are left out of the score.
+                          </p>
                         </div>
                       </div>
-                      <ul>
-                        {possibleDuplicates.map((item) => (
-                          <li key={item.beneficiaryId}>
-                            <strong>{item.beneficiaryId}</strong>
-                            <span>
-                              {item.firstName} {item.lastName}
-                            </span>
-                            <small>
-                              Aadhaar {maskAadhaar(item.aadhaarNumber)} · {item.phone || "-"}
-                            </small>
-                          </li>
-                        ))}
-                      </ul>
+                      <DuplicateMatchList matches={possibleDuplicates} />
+                      {blockingMatches.length ? (
+                        <IdProofCheck
+                          idProof={idProof}
+                          idProofTypes={idProofTypes}
+                          onChange={onIdProofChange}
+                          intro="A HIGH or MEDIUM match blocks registration. To register this person as new, check one original ID document and confirm below."
+                        />
+                      ) : null}
                     </div>
                   ) : null}
 

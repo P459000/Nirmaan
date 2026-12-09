@@ -4,6 +4,7 @@ import BeneficiaryForm from "../../components/BeneficiaryForm";
 import { getBeneficiaryById, updateBeneficiary } from "../../services/beneficiaryService";
 import { getBeneficiaryEnrollments } from "../../services/enrollmentService";
 import { formatProgramLabel } from "../../config/constants";
+import { useAuth } from "../../context/AuthContext";
 
 const toStatusClassName = (status = "") =>
   `portal-status-chip portal-status-${String(status).toLowerCase().replace(/_/g, "-")}`;
@@ -19,6 +20,9 @@ const toFormValues = (beneficiary) => ({
   district: beneficiary.location?.district || "",
   city: beneficiary.location?.city || "",
   educationLevel: beneficiary.educationLevel || "",
+  fatherName: beneficiary.fatherName || "",
+  apaarId: beneficiary.apaarId || "",
+  donorId: beneficiary.donorId || "",
   consentGiven: beneficiary.consentGiven === true,
 });
 
@@ -35,10 +39,14 @@ const toPayload = (form) => ({
     city: form.city,
   },
   educationLevel: form.educationLevel,
+  fatherName: form.fatherName,
+  apaarId: form.apaarId,
+  donorId: form.donorId,
   consentGiven: form.consentGiven,
 });
 
 function PortalBeneficiaryDetailPage() {
+  const { canEdit } = useAuth();
   const { beneficiaryId } = useParams();
   const [beneficiary, setBeneficiary] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -122,13 +130,39 @@ function PortalBeneficiaryDetailPage() {
           <h4>Email</h4>
           <p>{beneficiary.email || "-"}</p>
         </div>
+        <div>
+          <h4>Donor</h4>
+          <p>{beneficiary.donorName || "-"}</p>
+        </div>
+        <div>
+          <h4>Father's name</h4>
+          <p>{beneficiary.fatherName || "-"}</p>
+        </div>
+        <div>
+          <h4>APAAR ID</h4>
+          <p>{beneficiary.apaarId || "-"}</p>
+        </div>
+        {beneficiary.identityVerification ? (
+          <div>
+            <h4>ID proof checked</h4>
+            <p>{beneficiary.identityVerification.label}</p>
+            <small>
+              by {beneficiary.identityVerification.checkedBy}
+              {beneficiary.identityVerification.reason === "POSSIBLE_DUPLICATE_OVERRIDE"
+                ? " · registered despite a possible duplicate"
+                : ""}
+            </small>
+          </div>
+        ) : null}
       </div>
 
       <div className="section-head">
         <h3>Source Enrolments</h3>
-        <Link className="inline-link" to={`/portal/enrollments/new?beneficiaryId=${beneficiary.beneficiaryId}`}>
-          Create enrolment
-        </Link>
+        {canEdit ? (
+          <Link className="inline-link" to={`/portal/enrollments/new?beneficiaryId=${beneficiary.beneficiaryId}`}>
+            Create enrolment
+          </Link>
+        ) : null}
       </div>
 
       <div className="table-wrap">
@@ -161,7 +195,9 @@ function PortalBeneficiaryDetailPage() {
                   <td>
                     <div className="table-actions portal-row-actions">
                       <Link to={`/portal/enrollments/${item.enrollmentId}`}>View</Link>
-                      <Link to={`/portal/enrollments/${item.enrollmentId}/update-status`}>Update status</Link>
+                      {canEdit ? (
+                        <Link to={`/portal/enrollments/${item.enrollmentId}/update-status`}>Update status</Link>
+                      ) : null}
                     </div>
                   </td>
                 </tr>
@@ -175,13 +211,15 @@ function PortalBeneficiaryDetailPage() {
         </table>
       </div>
 
-      <BeneficiaryForm
-        initialValues={initialValues}
-        onSubmit={handleUpdate}
-        submitLabel="Update Beneficiary"
-        submitting={saving}
-        serverError={saveError}
-      />
+      {canEdit ? (
+        <BeneficiaryForm
+          initialValues={initialValues}
+          onSubmit={handleUpdate}
+          submitLabel="Update Beneficiary"
+          submitting={saving}
+          serverError={saveError}
+        />
+      ) : null}
 
       <Link className="inline-link" to="/portal/beneficiaries">
         Back to beneficiaries

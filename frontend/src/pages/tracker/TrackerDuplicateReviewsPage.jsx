@@ -23,6 +23,8 @@ import {
   getTrackerDuplicateReviews,
 } from "../../services/trackerService";
 import { formatStatusLabel, maskAadhaar } from "./trackerUtils";
+import { IdProofCheck } from "../../components/DuplicateMatchList";
+import { useAuth } from "../../context/AuthContext";
 
 const defaultDetectForm = {
   beneficiaryId: "",
@@ -65,49 +67,19 @@ const formatLocationLabel = (profile = {}) => {
 
 const normalize = (value) => String(value || "").trim().toLowerCase();
 
-const getMatchedAttributes = (incomingPayload = {}, existingProfile = {}) => {
-  const checks = [
-    { key: "Aadhaar", incoming: incomingPayload?.aadhaarNumber, existing: existingProfile?.aadhaarNumber },
-    { key: "Name", incoming: incomingPayload?.fullName, existing: existingProfile?.fullName },
-    { key: "Phone", incoming: incomingPayload?.phone, existing: existingProfile?.phone },
-    { key: "Email", incoming: incomingPayload?.email, existing: existingProfile?.email },
-    { key: "DOB", incoming: incomingPayload?.dateOfBirth, existing: existingProfile?.dateOfBirth },
-  ];
+// The server scores each review on name, date of birth, father's name,
+// APAAR ID, mobile and email. Aadhaar is not used.
+const getMatchedAttributes = (review = {}) =>
+  (review.matchBreakdown || [])
+    .filter((item) => item.result === "MATCH" || item.result === "PARTIAL")
+    .map((item) => (item.result === "PARTIAL" ? `${item.label} (partial)` : item.label));
 
-  return checks
-    .filter((item) => normalize(item.incoming) && normalize(item.incoming) === normalize(item.existing))
-    .map((item) => item.key);
-};
+const calculateMatchScore = (review = {}) => review?.matchScore ?? 0;
 
-const calculateMatchScore = (incomingPayload = {}, existingProfile = {}) => {
-  const checks = [
-    { weight: 40, incoming: incomingPayload?.aadhaarNumber, existing: existingProfile?.aadhaarNumber },
-    { weight: 20, incoming: incomingPayload?.fullName, existing: existingProfile?.fullName },
-    { weight: 20, incoming: incomingPayload?.phone, existing: existingProfile?.phone },
-    { weight: 15, incoming: incomingPayload?.email, existing: existingProfile?.email },
-    {
-      weight: 5,
-      incoming: incomingPayload?.dateOfBirth,
-      existing: existingProfile?.dateOfBirth,
-    },
-  ];
-
-  const scored = checks.reduce((acc, item) => {
-    if (normalize(item.incoming) && normalize(item.incoming) === normalize(item.existing)) {
-      return acc + item.weight;
-    }
-
-    return acc;
-  }, 0);
-
-  if (!existingProfile || !Object.keys(existingProfile).length) {
-    return 72;
-  }
-
-  return Math.max(60, scored);
-};
+const emptyIdProof = { documentType: "", documentLast4: "", notes: "", verified: false };
 
 function TrackerDuplicateReviewsPage() {
+  const { canEdit } = useAuth();
   const [rows, setRows] = useState([]);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -129,6 +101,7 @@ function TrackerDuplicateReviewsPage() {
     review: null,
     existingProfile: null,
     notes: "",
+    idProof: emptyIdProof,
   });
 
   const loadRows = async () => {
@@ -245,8 +218,8 @@ function TrackerDuplicateReviewsPage() {
 
     return [...filtered].sort((a, b) => {
       if (sortBy === "score") {
-        const scoreA = calculateMatchScore(a.incomingPayload, matchedProfiles[a.matchedBeneficiaryId] || {});
-        const scoreB = calculateMatchScore(b.incomingPayload, matchedProfiles[b.matchedBeneficiaryId] || {});
+        const scoreA = calculateMatchScore(a);
+        const scoreB = calculateMatchScore(b);
         return scoreB - scoreA;
       }
 
@@ -296,6 +269,7 @@ function TrackerDuplicateReviewsPage() {
       review,
       existingProfile: matchedProfiles[review.matchedBeneficiaryId] || null,
       notes: "",
+      idProof: emptyIdProof,
     });
 
     try {
@@ -328,6 +302,7 @@ function TrackerDuplicateReviewsPage() {
       review: null,
       existingProfile: null,
       notes: "",
+      idProof: emptyIdProof,
     });
   };
 
@@ -340,6 +315,17 @@ function TrackerDuplicateReviewsPage() {
       action,
       notes: reviewDialog.notes.trim() || `Resolved from duplicate comparison with action ${action}`,
     };
+
+    if (action === "CONFIRM_NEW") {
+      if (!reviewDialog.idProof.documentType || !reviewDialog.idProof.verified) {
+        setReviewDialog((current) => ({
+          ...current,
+          error: "Check an ID proof document before approving a new beneficiary",
+        }));
+        return;
+      }
+      payload.idProof = reviewDialog.idProof;
+    }
 
     if (action === "MERGE") {
       const sourceBeneficiaryId = reviewDialog.review.incomingPayload?.beneficiaryId;
@@ -417,6 +403,7 @@ function TrackerDuplicateReviewsPage() {
         </div>
         <button
           type="button"
+          hidden={!canEdit}
           className={`btn ${showDetectPanel ? "tracker-dup-detect-toggle-active" : "btn-primary"} tracker-dup-run-btn`}
           onClick={() => setShowDetectPanel((current) => !current)}
           aria-expanded={showDetectPanel}
@@ -609,8 +596,8 @@ function TrackerDuplicateReviewsPage() {
         <div className="tracker-dup-match-list">
           {paginatedRows.map((item) => {
             const matchedProfile = matchedProfiles[item.matchedBeneficiaryId] || {};
-            const matchScore = calculateMatchScore(item.incomingPayload, matchedProfile);
-            const matchedAttrs = getMatchedAttributes(item.incomingPayload, matchedProfile);
+            const matchScore = calculateMatchScore(item);
+            const matchedAttrs = getMatchedAttributes(item);
             const reviewer = item.decisions?.slice().reverse().find((decision) =>
               ["CONFIRM_NEW", "MERGE", "REJECT"].includes(decision.action),
             );
@@ -619,8 +606,7 @@ function TrackerDuplicateReviewsPage() {
               item.incomingPayload?.fullName || item.incomingPayload?.beneficiaryId || "Incoming Candidate";
             const matchedLoc = formatLocationLabel(matchedProfile);
             const incomingLoc = formatLocationLabel(item.incomingPayload);
-            const scoreTone =
-              matchScore >= 85 ? "tone-high" : matchScore >= 70 ? "tone-medium" : "tone-low";
+            const band = item.matchBand || "LOW";
             const isPending = item.status === "PENDING_REVIEW";
 
             return (
@@ -637,9 +623,11 @@ function TrackerDuplicateReviewsPage() {
                     ) : null}
                   </div>
                   <div className="tracker-dup-card-top-right">
-                    <div className={`tracker-dup-score-pill ${scoreTone}`}>
+                    <div className={`tracker-dup-score-pill dup-band-pill band-${band.toLowerCase()}`}>
                       <ArrowLeftRight size={13} aria-hidden="true" />
-                      <span>{matchScore}% Match</span>
+                      <span>
+                        {matchScore}% · {band}
+                      </span>
                     </div>
                     <span className={statusChipClass(item.status)}>
                       {formatStatusLabel(item.status)}
@@ -799,20 +787,21 @@ function TrackerDuplicateReviewsPage() {
       </footer>
 
       {reviewDialog.open ? (
-        <div className="tracker-decision-modal-backdrop" role="presentation" onClick={closeReviewDialog}>
-          <div
-            className="tracker-decision-modal tracker-duplicate-review-modal tracker-dup-review-shell"
+        <div className="dup-drawer-backdrop" role="presentation" onClick={closeReviewDialog}>
+          <aside
+            className="dup-drawer"
             role="dialog"
             aria-modal="true"
             aria-labelledby="duplicate-review-detail-title"
             onClick={(event) => event.stopPropagation()}
           >
-            <header className="tracker-dup-review-header">
+            <header className="dup-drawer-header">
               <div>
-                <h3 id="duplicate-review-detail-title">
-                  Duplicate Comparison — {reviewDialog.review?.reviewId}
-                </h3>
-                <p>Compare existing and incoming beneficiary attributes side-by-side before taking action.</p>
+                <span className="dup-drawer-eyebrow">Duplicate review</span>
+                <h3 id="duplicate-review-detail-title">{reviewDialog.review?.reviewId}</h3>
+                <span className={statusChipClass(reviewDialog.review?.status)}>
+                  {formatStatusLabel(reviewDialog.review?.status || "")}
+                </span>
               </div>
               <button
                 type="button"
@@ -824,127 +813,204 @@ function TrackerDuplicateReviewsPage() {
               </button>
             </header>
 
-            {reviewDialog.loading ? <p className="info">Loading comparison...</p> : null}
-            {reviewDialog.error ? <p className="error">{reviewDialog.error}</p> : null}
+            <div className="dup-drawer-body">
+              {reviewDialog.loading ? <p className="info">Loading comparison...</p> : null}
 
-            {!reviewDialog.loading ? (
-              <div className="tracker-dup-review-grid">
-                <div className="tracker-duplicate-compare-grid">
-                  <div>
-                    <h4>Matched existing beneficiary</h4>
-                    <dl>
-                      {DUPLICATE_FIELDS.map((field) => {
-                        const existingVal = getByPath(reviewDialog.existingProfile || {}, field.key);
-                        const incomingVal = getByPath(reviewDialog.review?.incomingPayload || {}, field.key);
-                        const isMatch =
-                          existingVal !== "-" && normalize(existingVal) === normalize(incomingVal);
-                        return (
-                          <div key={field.key} className={isMatch ? "is-field-match" : ""}>
-                            <dt>{field.label}</dt>
-                            <dd>{existingVal}</dd>
-                          </div>
-                        );
-                      })}
-                    </dl>
-                  </div>
-                  <div>
-                    <h4>Incoming candidate</h4>
-                    <dl>
-                      {DUPLICATE_FIELDS.map((field) => {
-                        const existingVal = getByPath(reviewDialog.existingProfile || {}, field.key);
-                        const incomingVal = getByPath(reviewDialog.review?.incomingPayload || {}, field.key);
-                        const isMatch =
-                          incomingVal !== "-" && normalize(existingVal) === normalize(incomingVal);
-                        return (
-                          <div key={field.key} className={isMatch ? "is-field-match" : ""}>
-                            <dt>{field.label}</dt>
-                            <dd>{incomingVal}</dd>
-                          </div>
-                        );
-                      })}
-                    </dl>
-                  </div>
-
-                  <div className="tracker-dup-score-note" role="note">
-                    <Info size={14} />
-                    <strong>
-                      Match Score:{" "}
-                      {calculateMatchScore(
-                        reviewDialog.review?.incomingPayload,
-                        reviewDialog.existingProfile,
-                      )}
-                      %
-                    </strong>
-                    <span>
-                      Highlighted rows indicate exact matches across Aadhaar, name, phone, email, or date of birth.
-                    </span>
-                  </div>
-                </div>
-
-                <aside className="tracker-dup-review-actions-panel">
-                  <h4>Resolution Actions</h4>
-                  <p>Choose how to resolve this potential duplicate record.</p>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => resolveFromDialog("MERGE")}
-                    disabled={reviewDialog.saving || reviewDialog.loading}
-                  >
-                    <GitMerge size={14} aria-hidden="true" />
-                    <span>Merge records</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn tracker-dup-btn-danger"
-                    onClick={() => resolveFromDialog("REJECT")}
-                    disabled={reviewDialog.saving || reviewDialog.loading}
-                  >
-                    <XCircle size={14} aria-hidden="true" />
-                    <span>Reject duplicate</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => resolveFromDialog("CONFIRM_NEW")}
-                    disabled={reviewDialog.saving || reviewDialog.loading}
-                  >
-                    <CheckCircle2 size={14} aria-hidden="true" />
-                    <span>Approve as new beneficiary</span>
-                  </button>
-
-                  <label className="tracker-overview-field-label" htmlFor="duplicate-review-dialog-notes">
-                    Review notes
-                  </label>
-                  <textarea
-                    id="duplicate-review-dialog-notes"
-                    className="tracker-decision-modal-textarea"
-                    rows={4}
-                    value={reviewDialog.notes}
-                    onChange={(event) =>
-                      setReviewDialog((current) => ({ ...current, notes: event.target.value }))
-                    }
-                    placeholder="Add your reviewer notes here"
+              {!reviewDialog.loading ? (
+                <>
+                  <DuplicateComparison
+                    review={reviewDialog.review || {}}
+                    existing={reviewDialog.existingProfile || {}}
                   />
 
-                  <div className="tracker-dup-review-meta">
-                    <h5>Review Information</h5>
-                    <p>
-                      <strong>Created at</strong> {toDateLabel(reviewDialog.review?.createdAt)}
-                    </p>
-                    <p>
-                      <strong>Status</strong> {formatStatusLabel(reviewDialog.review?.status || "")}
-                    </p>
-                    <p>
-                      <strong>Reviewed by</strong> {reviewDialog.review?.decisions?.at(-1)?.actor || "-"}
-                    </p>
-                  </div>
-                </aside>
-              </div>
-            ) : null}
-          </div>
+                  {canEdit && reviewDialog.review?.status === "PENDING_REVIEW" ? (
+                    <section className="dup-drawer-section">
+                      <h4>Decide</h4>
+                      <div className="dup-drawer-actions">
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={() => resolveFromDialog("MERGE")}
+                          disabled={reviewDialog.saving}
+                        >
+                          <GitMerge size={14} aria-hidden="true" />
+                          <span>Same person: merge</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn tracker-dup-btn-danger"
+                          onClick={() => resolveFromDialog("REJECT")}
+                          disabled={reviewDialog.saving}
+                        >
+                          <XCircle size={14} aria-hidden="true" />
+                          <span>Reject incoming</span>
+                        </button>
+                      </div>
+
+                      <details className="dup-drawer-new">
+                        <summary>Different person? Approve as new beneficiary</summary>
+                        <IdProofCheck
+                          idProof={reviewDialog.idProof}
+                          onChange={(event) => {
+                            const { name, value, type, checked } = event.target;
+                            setReviewDialog((current) => ({
+                              ...current,
+                              idProof: {
+                                ...current.idProof,
+                                [name]: type === "checkbox" ? checked : value,
+                              },
+                            }));
+                          }}
+                          intro="Check one original document before you approve."
+                        />
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => resolveFromDialog("CONFIRM_NEW")}
+                          disabled={
+                            reviewDialog.saving ||
+                            !reviewDialog.idProof.documentType ||
+                            !reviewDialog.idProof.verified
+                          }
+                        >
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                          <span>Approve as new beneficiary</span>
+                        </button>
+                      </details>
+
+                      <label className="form-label" htmlFor="duplicate-review-dialog-notes">
+                        Review notes
+                      </label>
+                      <textarea
+                        id="duplicate-review-dialog-notes"
+                        className="tracker-decision-modal-textarea"
+                        rows={3}
+                        value={reviewDialog.notes}
+                        onChange={(event) =>
+                          setReviewDialog((current) => ({ ...current, notes: event.target.value }))
+                        }
+                        placeholder="Why did you decide this?"
+                      />
+                    </section>
+                  ) : null}
+
+                  {reviewDialog.error ? <p className="error">{reviewDialog.error}</p> : null}
+
+                  <p className="dup-drawer-meta">
+                    Created {toDateLabel(reviewDialog.review?.createdAt)} · Last action by{" "}
+                    {reviewDialog.review?.decisions?.at(-1)?.actor || "-"}
+                  </p>
+                </>
+              ) : null}
+            </div>
+          </aside>
         </div>
       ) : null}
     </section>
+  );
+}
+
+const RESULT_TEXT = {
+  MATCH: "Match",
+  PARTIAL: "Partial",
+  MISMATCH: "Different",
+  NOT_COMPARED: "Left out",
+};
+
+const formatDrawerDate = (value) => {
+  if (!value) return "-";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "-"
+    : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+};
+
+const personName = (person = {}) =>
+  person.fullName || [person.firstName, person.lastName].filter(Boolean).join(" ") || "-";
+
+const personPlace = (person = {}) =>
+  [person.location?.city, person.location?.state].filter(Boolean).join(", ") || "-";
+
+// Score summary plus one table: each field, both values, and the score result.
+function DuplicateComparison({ review, existing }) {
+  const incoming = review.incomingPayload || {};
+  const band = review.matchBand || "LOW";
+  const score = calculateMatchScore(review);
+  const resultByField = Object.fromEntries(
+    (review.matchBreakdown || []).map((item) => [item.field, item]),
+  );
+
+  const rows = [
+    { field: "dateOfBirth", label: "Date of birth", a: formatDrawerDate(existing.dateOfBirth), b: formatDrawerDate(incoming.dateOfBirth) },
+    { field: "phone", label: "Mobile", a: existing.phone || "-", b: incoming.phone || "-" },
+    { field: "email", label: "Email", a: existing.email || "-", b: incoming.email || "-" },
+    { field: "name", label: "Name", a: personName(existing), b: personName(incoming) },
+    { field: "fatherName", label: "Father's name", a: existing.fatherName || "-", b: incoming.fatherName || "-" },
+    { field: "apaarId", label: "APAAR ID", a: existing.apaarId || "-", b: incoming.apaarId || "-" },
+    { field: "", label: "Aadhaar", a: existing.aadhaarNumber ? maskAadhaar(existing.aadhaarNumber) : "-", b: incoming.aadhaarNumber ? maskAadhaar(incoming.aadhaarNumber) : "-" },
+    { field: "", label: "Location", a: personPlace(existing), b: personPlace(incoming) },
+  ];
+
+  return (
+    <>
+      <section className={`dup-drawer-score band-${band.toLowerCase()}`}>
+        <div className="dup-drawer-score-value">
+          <strong>{score}%</strong>
+          <span>{band} match</span>
+        </div>
+        <div className="dup-drawer-score-text">
+          <span className="dup-score-track" aria-hidden="true">
+            <span className={`dup-score-fill band-${band.toLowerCase()}`} style={{ width: `${score}%` }} />
+          </span>
+          <p>
+            Weighted on date of birth, mobile, email, name, father&apos;s name and APAAR ID. Empty
+            fields are left out.
+          </p>
+          {review.matchNotes?.length ? (
+            <p className="dup-match-notes">{review.matchNotes.join(". ")}.</p>
+          ) : null}
+        </div>
+      </section>
+
+      <table className="dup-compare-table">
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>
+              Existing
+              <small>{review.matchedBeneficiaryId || "-"}</small>
+            </th>
+            <th>
+              Incoming
+              <small>{incoming.beneficiaryId || "-"}</small>
+            </th>
+            <th>Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const scored = resultByField[row.field];
+            const result = scored?.result || "INFO";
+            return (
+              <tr key={row.label} className={`result-${result.toLowerCase()}`}>
+                <th scope="row">
+                  {row.label}
+                  <small>{scored ? `${scored.weight}%` : "not scored"}</small>
+                </th>
+                <td>{row.a}</td>
+                <td>{row.b}</td>
+                <td>
+                  {scored ? <span className="dup-result-chip">{RESULT_TEXT[result] || result}</span> : null}
+                  {scored && result !== "NOT_COMPARED" && result !== "MATCH" ? (
+                    <small>{scored.note}</small>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </>
   );
 }
 

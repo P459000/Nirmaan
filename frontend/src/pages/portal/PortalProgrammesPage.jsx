@@ -141,7 +141,7 @@ function PortalProgrammesPage() {
             <ClipboardList size={14} aria-hidden="true" />
             <span>View Enrollments</span>
           </Link>
-          <Link className="btn btn-primary portal-cta-btn" to="/portal/enrollments/new">
+          <Link data-edit-only className="btn btn-primary portal-cta-btn" to="/portal/enrollments/new">
             <Plus size={15} aria-hidden="true" />
             <span>Create Enrollment</span>
           </Link>
@@ -301,7 +301,7 @@ function PortalProgrammesPage() {
                   <span>Manage</span>
                   <ArrowUpRight size={13} aria-hidden="true" />
                 </Link>
-                <Link
+                <Link data-edit-only
                   className="btn btn-primary portal-cta-btn portal-prog-enrol-btn"
                   to="/portal/enrollments/new"
                 >

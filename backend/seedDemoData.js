@@ -5,6 +5,8 @@ dotenv.config();
 const mongoose = require("mongoose");
 const { connectDatabase } = require("./src/config/database");
 const Program = require("./src/models/Program");
+const { Donor } = require("./src/models/Donor");
+const { toNameKey } = require("./src/services/donorService");
 const Beneficiary = require("./src/models/Beneficiary");
 const { ProgramEnrollment } = require("./src/models/ProgramEnrollment");
 const LifecycleEvent = require("./src/models/LifecycleEvent");
@@ -48,31 +50,44 @@ const programs = [
 ];
 
 const beneficiaries = [
-  { beneficiaryId: "BEN-21001", firstName: "Aarav", lastName: "Patel", dateOfBirth: new Date("2006-03-11"), phone: "9876501001", email: "aarav.patel@nirmaan-demo.in", location: { state: "Gujarat", district: "Ahmedabad", city: "Ahmedabad" }, educationLevel: "Class 12", consentGiven: true },
-  { beneficiaryId: "BEN-21002", firstName: "Ananya", lastName: "Rao", dateOfBirth: new Date("2005-08-22"), phone: "9876501002", email: "ananya.rao@nirmaan-demo.in", location: { state: "Karnataka", district: "Bengaluru Urban", city: "Bengaluru" }, educationLevel: "Diploma", consentGiven: true },
-  { beneficiaryId: "BEN-21003", firstName: "Rohan", lastName: "Sharma", dateOfBirth: new Date("2004-12-03"), phone: "9876501003", email: "rohan.sharma@nirmaan-demo.in", location: { state: "Delhi", district: "New Delhi", city: "New Delhi" }, educationLevel: "Graduate", consentGiven: true },
-  { beneficiaryId: "BEN-21004", firstName: "Sneha", lastName: "Kulkarni", dateOfBirth: new Date("2007-01-17"), phone: "9876501004", email: "sneha.kulkarni@nirmaan-demo.in", location: { state: "Maharashtra", district: "Pune", city: "Pune" }, educationLevel: "Class 11", consentGiven: true },
-  { beneficiaryId: "BEN-21005", firstName: "Vikram", lastName: "Singh", dateOfBirth: new Date("2006-06-09"), phone: "9876501005", email: "vikram.singh@nirmaan-demo.in", location: { state: "Rajasthan", district: "Jaipur", city: "Jaipur" }, educationLevel: "Class 12", consentGiven: true },
-  { beneficiaryId: "BEN-21006", firstName: "Meera", lastName: "Nair", dateOfBirth: new Date("2005-11-30"), phone: "9876501006", email: "meera.nair@nirmaan-demo.in", location: { state: "Kerala", district: "Ernakulam", city: "Kochi" }, educationLevel: "Diploma", consentGiven: true },
-  { beneficiaryId: "BEN-21007", firstName: "Aditya", lastName: "Verma", dateOfBirth: new Date("2004-04-25"), phone: "9876501007", email: "aditya.verma@nirmaan-demo.in", location: { state: "Uttar Pradesh", district: "Lucknow", city: "Lucknow" }, educationLevel: "Graduate", consentGiven: true },
-  { beneficiaryId: "BEN-21008", firstName: "Pooja", lastName: "Iyer", dateOfBirth: new Date("2008-02-13"), phone: "9876501008", email: "pooja.iyer@nirmaan-demo.in", location: { state: "Tamil Nadu", district: "Chennai", city: "Chennai" }, educationLevel: "Class 10", consentGiven: true },
-  { beneficiaryId: "BEN-21009", firstName: "Karan", lastName: "Yadav", dateOfBirth: new Date("2006-09-19"), phone: "9876501009", email: "karan.yadav@nirmaan-demo.in", location: { state: "Haryana", district: "Gurugram", city: "Gurugram" }, educationLevel: "Class 12", consentGiven: true },
-  { beneficiaryId: "BEN-21010", firstName: "Nisha", lastName: "Bose", dateOfBirth: new Date("2005-07-07"), phone: "9876501010", email: "nisha.bose@nirmaan-demo.in", location: { state: "West Bengal", district: "Kolkata", city: "Kolkata" }, educationLevel: "Diploma", consentGiven: true },
-  { beneficiaryId: "BEN-21011", firstName: "Farhan", lastName: "Ali", dateOfBirth: new Date("2004-10-15"), phone: "9876501011", email: "farhan.ali@nirmaan-demo.in", location: { state: "Telangana", district: "Hyderabad", city: "Hyderabad" }, educationLevel: "Graduate", consentGiven: true },
-  { beneficiaryId: "BEN-21012", firstName: "Kavya", lastName: "Reddy", dateOfBirth: new Date("2007-05-28"), phone: "9876501012", email: "kavya.reddy@nirmaan-demo.in", location: { state: "Andhra Pradesh", district: "Visakhapatnam", city: "Visakhapatnam" }, educationLevel: "Class 11", consentGiven: true },
-  { beneficiaryId: "BEN-21013", firstName: "Rahul", lastName: "Das", dateOfBirth: new Date("2006-01-05"), phone: "9876501013", email: "rahul.das@nirmaan-demo.in", location: { state: "Odisha", district: "Khordha", city: "Bhubaneswar" }, educationLevel: "Class 12", consentGiven: true },
-  { beneficiaryId: "BEN-21014", firstName: "Priya", lastName: "Mishra", dateOfBirth: new Date("2005-03-23"), phone: "9876501014", email: "priya.mishra@nirmaan-demo.in", location: { state: "Madhya Pradesh", district: "Bhopal", city: "Bhopal" }, educationLevel: "Diploma", consentGiven: true },
-  { beneficiaryId: "BEN-21015", firstName: "Siddharth", lastName: "Gupta", dateOfBirth: new Date("2004-06-14"), phone: "9876501015", email: "siddharth.gupta@nirmaan-demo.in", location: { state: "Punjab", district: "Ludhiana", city: "Ludhiana" }, educationLevel: "Graduate", consentGiven: true },
-  { beneficiaryId: "BEN-21016", firstName: "Neha", lastName: "Choudhary", dateOfBirth: new Date("2008-11-02"), phone: "9876501016", email: "neha.choudhary@nirmaan-demo.in", location: { state: "Bihar", district: "Patna", city: "Patna" }, educationLevel: "Class 10", consentGiven: true },
-  { beneficiaryId: "BEN-21017", firstName: "Manish", lastName: "Jain", dateOfBirth: new Date("2006-12-21"), phone: "9876501017", email: "manish.jain@nirmaan-demo.in", location: { state: "Chhattisgarh", district: "Raipur", city: "Raipur" }, educationLevel: "Class 12", consentGiven: true },
-  { beneficiaryId: "BEN-21018", firstName: "Aditi", lastName: "Sen", dateOfBirth: new Date("2005-04-18"), phone: "9876501018", email: "aditi.sen@nirmaan-demo.in", location: { state: "Assam", district: "Kamrup Metropolitan", city: "Guwahati" }, educationLevel: "Diploma", consentGiven: true },
-  { beneficiaryId: "BEN-21019", firstName: "Ishaan", lastName: "Malhotra", dateOfBirth: new Date("2007-09-12"), phone: "9876501019", email: "ishaan.malhotra@nirmaan-demo.in", location: { state: "Maharashtra", district: "Nagpur", city: "Nagpur" }, educationLevel: "Class 12", consentGiven: true },
-  { beneficiaryId: "BEN-21020", firstName: "Diya", lastName: "Narayanan", dateOfBirth: new Date("2004-02-27"), phone: "9876501020", email: "diya.narayanan@nirmaan-demo.in", location: { state: "Kerala", district: "Thiruvananthapuram", city: "Thiruvananthapuram" }, educationLevel: "Diploma", consentGiven: true },
+  { beneficiaryId: "BEN-21001", firstName: "Aarav", lastName: "Patel", dateOfBirth: new Date("2006-03-11"), phone: "9876501001", email: "aarav.patel@nirmaan-demo.in", location: { state: "Gujarat", district: "Ahmedabad", city: "Ahmedabad" }, educationLevel: "Class 12", donorName: "HDFC Bank CSR", consentGiven: true },
+  { beneficiaryId: "BEN-21002", firstName: "Ananya", lastName: "Rao", dateOfBirth: new Date("2005-08-22"), phone: "9876501002", email: "ananya.rao@nirmaan-demo.in", location: { state: "Karnataka", district: "Bengaluru Urban", city: "Bengaluru" }, educationLevel: "Diploma", donorName: "Infosys Foundation", consentGiven: true },
+  { beneficiaryId: "BEN-21003", firstName: "Rohan", lastName: "Sharma", dateOfBirth: new Date("2004-12-03"), phone: "9876501003", email: "rohan.sharma@nirmaan-demo.in", location: { state: "Delhi", district: "New Delhi", city: "New Delhi" }, educationLevel: "Graduate", donorName: "Wipro Cares", consentGiven: true },
+  { beneficiaryId: "BEN-21004", firstName: "Sneha", lastName: "Kulkarni", dateOfBirth: new Date("2007-01-17"), phone: "9876501004", email: "sneha.kulkarni@nirmaan-demo.in", location: { state: "Maharashtra", district: "Pune", city: "Pune" }, educationLevel: "Class 11", donorName: "Tata Trusts", consentGiven: true },
+  { beneficiaryId: "BEN-21005", firstName: "Vikram", lastName: "Singh", dateOfBirth: new Date("2006-06-09"), phone: "9876501005", email: "vikram.singh@nirmaan-demo.in", location: { state: "Rajasthan", district: "Jaipur", city: "Jaipur" }, educationLevel: "Class 12", donorName: "Ashok Leyland Foundation", consentGiven: true },
+  { beneficiaryId: "BEN-21006", firstName: "Meera", lastName: "Nair", dateOfBirth: new Date("2005-11-30"), phone: "9876501006", email: "meera.nair@nirmaan-demo.in", location: { state: "Kerala", district: "Ernakulam", city: "Kochi" }, educationLevel: "Diploma", donorName: "HDFC Bank CSR", consentGiven: true },
+  { beneficiaryId: "BEN-21007", firstName: "Aditya", lastName: "Verma", dateOfBirth: new Date("2004-04-25"), phone: "9876501007", email: "aditya.verma@nirmaan-demo.in", location: { state: "Uttar Pradesh", district: "Lucknow", city: "Lucknow" }, educationLevel: "Graduate", donorName: "Infosys Foundation", consentGiven: true },
+  { beneficiaryId: "BEN-21008", firstName: "Pooja", lastName: "Iyer", dateOfBirth: new Date("2008-02-13"), phone: "9876501008", email: "pooja.iyer@nirmaan-demo.in", location: { state: "Tamil Nadu", district: "Chennai", city: "Chennai" }, educationLevel: "Class 10", donorName: "Wipro Cares", consentGiven: true },
+  { beneficiaryId: "BEN-21009", firstName: "Karan", lastName: "Yadav", dateOfBirth: new Date("2006-09-19"), phone: "9876501009", email: "karan.yadav@nirmaan-demo.in", location: { state: "Haryana", district: "Gurugram", city: "Gurugram" }, educationLevel: "Class 12", donorName: "Tata Trusts", consentGiven: true },
+  { beneficiaryId: "BEN-21010", firstName: "Nisha", lastName: "Bose", dateOfBirth: new Date("2005-07-07"), phone: "9876501010", email: "nisha.bose@nirmaan-demo.in", location: { state: "West Bengal", district: "Kolkata", city: "Kolkata" }, educationLevel: "Diploma", donorName: "Ashok Leyland Foundation", consentGiven: true },
+  { beneficiaryId: "BEN-21011", firstName: "Farhan", lastName: "Ali", dateOfBirth: new Date("2004-10-15"), phone: "9876501011", email: "farhan.ali@nirmaan-demo.in", location: { state: "Telangana", district: "Hyderabad", city: "Hyderabad" }, educationLevel: "Graduate", donorName: "HDFC Bank CSR", consentGiven: true },
+  { beneficiaryId: "BEN-21012", firstName: "Kavya", lastName: "Reddy", dateOfBirth: new Date("2007-05-28"), phone: "9876501012", email: "kavya.reddy@nirmaan-demo.in", location: { state: "Andhra Pradesh", district: "Visakhapatnam", city: "Visakhapatnam" }, educationLevel: "Class 11", donorName: "Infosys Foundation", consentGiven: true },
+  { beneficiaryId: "BEN-21013", firstName: "Rahul", lastName: "Das", dateOfBirth: new Date("2006-01-05"), phone: "9876501013", email: "rahul.das@nirmaan-demo.in", location: { state: "Odisha", district: "Khordha", city: "Bhubaneswar" }, educationLevel: "Class 12", donorName: "Wipro Cares", consentGiven: true },
+  { beneficiaryId: "BEN-21014", firstName: "Priya", lastName: "Mishra", dateOfBirth: new Date("2005-03-23"), phone: "9876501014", email: "priya.mishra@nirmaan-demo.in", location: { state: "Madhya Pradesh", district: "Bhopal", city: "Bhopal" }, educationLevel: "Diploma", donorName: "Tata Trusts", consentGiven: true },
+  { beneficiaryId: "BEN-21015", firstName: "Siddharth", lastName: "Gupta", dateOfBirth: new Date("2004-06-14"), phone: "9876501015", email: "siddharth.gupta@nirmaan-demo.in", location: { state: "Punjab", district: "Ludhiana", city: "Ludhiana" }, educationLevel: "Graduate", donorName: "Ashok Leyland Foundation", consentGiven: true },
+  { beneficiaryId: "BEN-21016", firstName: "Neha", lastName: "Choudhary", dateOfBirth: new Date("2008-11-02"), phone: "9876501016", email: "neha.choudhary@nirmaan-demo.in", location: { state: "Bihar", district: "Patna", city: "Patna" }, educationLevel: "Class 10", donorName: "HDFC Bank CSR", consentGiven: true },
+  { beneficiaryId: "BEN-21017", firstName: "Manish", lastName: "Jain", dateOfBirth: new Date("2006-12-21"), phone: "9876501017", email: "manish.jain@nirmaan-demo.in", location: { state: "Chhattisgarh", district: "Raipur", city: "Raipur" }, educationLevel: "Class 12", donorName: "Infosys Foundation", consentGiven: true },
+  { beneficiaryId: "BEN-21018", firstName: "Aditi", lastName: "Sen", dateOfBirth: new Date("2005-04-18"), phone: "9876501018", email: "aditi.sen@nirmaan-demo.in", location: { state: "Assam", district: "Kamrup Metropolitan", city: "Guwahati" }, educationLevel: "Diploma", donorName: "Anita Desai", consentGiven: true },
+  { beneficiaryId: "BEN-21019", firstName: "Ishaan", lastName: "Malhotra", dateOfBirth: new Date("2007-09-12"), phone: "9876501019", email: "ishaan.malhotra@nirmaan-demo.in", location: { state: "Maharashtra", district: "Nagpur", city: "Nagpur" }, educationLevel: "Class 12", donorName: "Anita Desai", consentGiven: true },
+  { beneficiaryId: "BEN-21020", firstName: "Diya", lastName: "Narayanan", dateOfBirth: new Date("2004-02-27"), phone: "9876501020", email: "diya.narayanan@nirmaan-demo.in", location: { state: "Kerala", district: "Thiruvananthapuram", city: "Thiruvananthapuram" }, educationLevel: "Diploma", donorName: "Ashok Leyland Foundation", consentGiven: true },
 ];
 
-const beneficiariesWithAadhaar = beneficiaries.map((item) => ({
+const donors = [
+  { donorId: "DNR-10001", name: "HDFC Bank CSR", nameKey: toNameKey("HDFC Bank CSR"), type: "ORGANISATION" },
+  { donorId: "DNR-10002", name: "Infosys Foundation", nameKey: toNameKey("Infosys Foundation"), type: "ORGANISATION" },
+  { donorId: "DNR-10003", name: "Wipro Cares", nameKey: toNameKey("Wipro Cares"), type: "ORGANISATION" },
+  { donorId: "DNR-10004", name: "Tata Trusts", nameKey: toNameKey("Tata Trusts"), type: "ORGANISATION" },
+  { donorId: "DNR-10005", name: "Ashok Leyland Foundation", nameKey: toNameKey("Ashok Leyland Foundation"), type: "ORGANISATION" },
+  { donorId: "DNR-10006", name: "Anita Desai", nameKey: toNameKey("Anita Desai"), type: "INDIVIDUAL" },
+];
+const donorIdByName = new Map(donors.map((item) => [item.name, item.donorId]));
+
+const demoFatherFirstNames = ["Ramesh", "Suresh", "Mahesh", "Rajesh", "Venkat", "Prakash", "Anil"];
+const beneficiariesWithAadhaar = beneficiaries.map((item, index) => ({
   ...item,
-  aadhaarNumber: `41230000${item.beneficiaryId.replace("BEN-", "")}`,
+  aadhaarNumber: `4123000${item.beneficiaryId.replace("BEN-", "")}`,
+  donorId: donorIdByName.get(item.donorName) || "",
+  fatherName: `${demoFatherFirstNames[index % demoFatherFirstNames.length]} ${item.lastName}`,
 }));
 
 const previousStatusMap = {
@@ -658,7 +673,9 @@ const counters = [
   { key: "referral", seq: 41006 },
   { key: "duplicate-review", seq: 51004 },
   { key: "webhook-event", seq: 81006 },
+  { key: "donor", seq: 6 },
 ];
+
 
 const run = async () => {
   try {
@@ -666,6 +683,7 @@ const run = async () => {
 
     await Promise.all([
       Program.deleteMany({}),
+      Donor.deleteMany({}),
       Beneficiary.deleteMany({}),
       ProgramEnrollment.deleteMany({}),
       LifecycleEvent.deleteMany({}),
@@ -685,6 +703,7 @@ const run = async () => {
     ]);
 
     await Program.insertMany(programs);
+    await Donor.insertMany(donors);
     await Beneficiary.insertMany(beneficiariesWithAadhaar);
 
     await UnifiedBeneficiary.insertMany(
@@ -697,6 +716,9 @@ const run = async () => {
         aadhaarNumber: item.aadhaarNumber,
         location: item.location,
         educationLevel: item.educationLevel,
+        donorId: donorIdByName.get(item.donorName) || "",
+        fatherName: item.fatherName || "",
+        donorName: item.donorName || "",
         sourceSystem: properties.webhook.sourceSystem,
         lastSyncedAt: new Date(now.getTime() - 30 * 60 * 1000),
       })),

@@ -14,7 +14,8 @@ import { getBeneficiaries } from "../../services/beneficiaryService";
 import { getEnrollments } from "../../services/enrollmentService";
 import { getPrograms } from "../../services/programService";
 import { formatProgramLabel } from "../../config/constants";
-import { formatStatusLabel } from "../tracker/trackerUtils";
+import { formatStatusLabel } from "../tracker/trackerUtils";
+import { useAuth } from "../../context/AuthContext";
 
 const PROGRAMME_META = {
   SCHOOL_ADOPTION: {
@@ -35,6 +36,7 @@ const PROGRAMME_META = {
 };
 
 function PortalDashboardPage() {
+  const { canEdit } = useAuth();
   const [programs, setPrograms] = useState([]);
   const [beneficiaries, setBeneficiaries] = useState([]);
   const [enrollments, setEnrollments] = useState([]);
@@ -143,11 +145,13 @@ function PortalDashboardPage() {
         </div>
 
         <div className="portal-dash-header-actions">
-          <Link className="btn btn-primary portal-cta-btn" to="/portal/beneficiaries/register">
-            <Plus size={15} aria-hidden="true" />
-            Register Beneficiary
-          </Link>
-          <Link className="btn portal-cta-secondary" to="/portal/enrollments/new">
+          {canEdit ? (
+            <Link className="btn btn-primary portal-cta-btn" to="/portal/beneficiaries/register">
+              <Plus size={15} aria-hidden="true" />
+              Register Beneficiary
+            </Link>
+          ) : null}
+          <Link data-edit-only className="btn portal-cta-secondary" to="/portal/enrollments/new">
             <Plus size={15} aria-hidden="true" />
             Create Enrolment
           </Link>
@@ -278,7 +282,7 @@ function PortalDashboardPage() {
                   >
                     Manage
                   </Link>
-                  <Link
+                  <Link data-edit-only
                     className="btn btn-primary portal-programme-enrol-btn"
                     to={`/portal/enrollments/new?programCode=${program.code}`}
                   >
@@ -320,7 +324,7 @@ function PortalDashboardPage() {
                           </span>
                         </p>
                       </div>
-                      <Link
+                      <Link data-edit-only
                         className="portal-queue-update-btn"
                         to={`/portal/enrollments/${item.enrollmentId}/update-status`}
                       >

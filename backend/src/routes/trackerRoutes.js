@@ -35,7 +35,7 @@ const {
   updateIntegrationConfigHandler,
   listAuditLogsHandler,
 } = require("../controllers/trackerController");
-const { requireAuth, authorizeRoles } = require("../middleware/authMiddleware");
+const { requireAuth, canEdit, canSeeAdminSection, canView } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
@@ -45,167 +45,167 @@ router.use(requireAuth);
 
 router.get(
   "/beneficiaries",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   listTrackerBeneficiariesHandler,
 );
 router.get(
   "/beneficiaries/export",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   exportTrackerBeneficiariesHandler,
 );
 router.get(
   "/beneficiaries/:beneficiaryId",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   getTrackerBeneficiaryHandler,
 );
 router.get(
   "/beneficiaries/:beneficiaryId/journey",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   getTrackerJourneyHandler,
 );
 router.get(
   "/dashboard",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   getTrackerDashboardHandler,
 );
 router.get(
   "/dashboard/export",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   exportTrackerDashboardHandler,
 );
 router.get(
   "/progress",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   getTrackerProgressHandler,
 );
 router.get(
   "/progress/export",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   exportTrackerProgressHandler,
 );
 router.get(
   "/recommendations",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   listRecommendationsHandler,
 );
 router.get(
   "/recommendations/:recommendationId",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   getRecommendationDetailHandler,
 );
 router.patch(
   "/recommendations/:recommendationId",
-  authorizeRoles("ADMIN", "DATA_STEWARD"),
+  canEdit,
   updateRecommendationStatusHandler,
 );
 router.post(
   "/recommendations/recalculate/:beneficiaryId",
-  authorizeRoles("ADMIN", "DATA_STEWARD"),
+  canEdit,
   recalculateRecommendationsHandler,
 );
 router.get(
   "/alerts",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   listAlertsHandler,
 );
 router.get(
   "/alerts/export",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   exportAlertsHandler,
 );
 router.patch(
   "/alerts/:alertId",
-  authorizeRoles("ADMIN", "DATA_STEWARD"),
+  canEdit,
   updateAlertStatusHandler,
 );
 router.get(
   "/integration-events",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   listIntegrationEventsHandler,
 );
 router.post(
   "/integration-events/:eventId/retry",
-  authorizeRoles("ADMIN"),
+  canEdit,
   retryIntegrationEventHandler,
 );
 router.post(
   "/integration-events/retry-failed",
-  authorizeRoles("ADMIN", "DATA_STEWARD"),
+  canEdit,
   retryFailedIntegrationEventsHandler,
 );
 router.get(
   "/integration-events/error-logs",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   listIntegrationErrorLogsHandler,
 );
 router.get(
   "/integration-events/export",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   exportIntegrationLogsHandler,
 );
 router.get(
   "/integration-events/test-connection",
-  authorizeRoles("ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   testIntegrationConnectionsHandler,
 );
 router.post(
   "/reconciliation/run",
-  authorizeRoles("ADMIN"),
+  canEdit,
   runReconciliationHandler,
 );
 router.post(
   "/referrals",
-  authorizeRoles("ADMIN", "PROGRAMME_OPERATOR", "DATA_STEWARD"),
+  canEdit,
   createReferralHandler,
 );
 router.get(
   "/referrals",
-  authorizeRoles("ADMIN", "PROGRAMME_OPERATOR", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   listReferralsHandler,
 );
 router.get(
   "/referrals/:referralId",
-  authorizeRoles("ADMIN", "PROGRAMME_OPERATOR", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   getReferralHandler,
 );
 router.patch(
   "/referrals/:referralId/status",
-  authorizeRoles("ADMIN", "PROGRAMME_OPERATOR", "DATA_STEWARD"),
+  canEdit,
   updateReferralStatusHandler,
 );
 router.post(
   "/duplicates/detect",
-  authorizeRoles("ADMIN", "PROGRAMME_OPERATOR", "DATA_STEWARD"),
+  canEdit,
   detectDuplicateHandler,
 );
 router.get(
   "/duplicates",
-  authorizeRoles("ADMIN", "PROGRAMME_OPERATOR", "DATA_STEWARD", "TRACKER_VIEWER"),
+  canView,
   listDuplicateReviewsHandler,
 );
 router.patch(
   "/duplicates/:reviewId/decision",
-  authorizeRoles("ADMIN", "DATA_STEWARD"),
+  canEdit,
   decideDuplicateReviewHandler,
 );
 router.get(
   "/integrations/configs",
-  authorizeRoles("ADMIN", "DATA_STEWARD"),
+  canSeeAdminSection,
   listIntegrationConfigsHandler,
 );
 router.post(
   "/integrations/configs",
-  authorizeRoles("ADMIN"),
+  canEdit,
   createIntegrationConfigHandler,
 );
 router.patch(
   "/integrations/configs/:configId",
-  authorizeRoles("ADMIN"),
+  canEdit,
   updateIntegrationConfigHandler,
 );
 router.get(
   "/audit-logs",
-  authorizeRoles("ADMIN", "DATA_STEWARD"),
+  canSeeAdminSection,
   listAuditLogsHandler,
 );
 

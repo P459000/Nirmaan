@@ -1,35 +1,33 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
+  Eye,
+  KeyRound,
   Mail,
+  Plus,
   RotateCcw,
   Search,
   ShieldCheck,
   UserCheck,
   Users,
+  X,
 } from "lucide-react";
-import { formatStatusLabel } from "../tracker/trackerUtils";
+import { ROLE_LABELS, useAuth } from "../../context/AuthContext";
+import { createUser, getUsers, updateUser } from "../../services/userService";
 
-const initialUsers = [
-  {
-    id: "USR-1001",
-    name: "Admin User",
-    email: "admin@nirmaan.demo",
-    role: "ADMIN",
-    status: "ACTIVE",
-    lastSignIn: "2026-11-27T08:30:00.000Z",
-    programmeAccess: "All",
-  },
-  {
-    id: "USR-1002",
-    name: "Programme Operator",
-    email: "operator@nirmaan.demo",
-    role: "PROGRAMME_OPERATOR",
-    status: "ACTIVE",
-    lastSignIn: "2026-11-26T14:15:00.000Z",
-    programmeAccess: "School Adoption",
-  },
-];
+const ROLE_HELP = {
+  ADMIN: "Can do everything, including creating users and changing roles.",
+  PROGRAMME_OPERATOR: "Can do everything except creating users and changing roles.",
+  VIEWER: "Can only view data. Cannot edit anything or open the admin section.",
+};
+
+const emptyForm = {
+  fullName: "",
+  username: "",
+  email: "",
+  role: "VIEWER",
+  password: "",
+};
 
 const getInitials = (name = "") => {
   const parts = String(name || "U")
@@ -41,7 +39,7 @@ const getInitials = (name = "") => {
 };
 
 const formatDateTime = (value) => {
-  if (!value) return "-";
+  if (!value) return "Never";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "-";
   return date.toLocaleString("en-IN", {
@@ -53,46 +51,107 @@ const formatDateTime = (value) => {
   });
 };
 
+const errorText = (apiError, fallback) =>
+  apiError?.response?.data?.errors?.join(", ") || apiError?.response?.data?.message || fallback;
+
 function AdminUsersPage() {
-  const [rows, setRows] = useState(initialUsers);
+  const { user: currentUser, canManageUsers } = useAuth();
+  const [rows, setRows] = useState([]);
+  const [roles, setRoles] = useState(Object.keys(ROLE_LABELS));
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [roleFilter, setRoleFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [formError, setFormError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [busyUserId, setBusyUserId] = useState("");
 
-  const toggleStatus = (id) => {
-    setRows((current) =>
-      current.map((item) =>
-        item.id === id
-          ? { ...item, status: item.status === "ACTIVE" ? "INACTIVE" : "ACTIVE" }
-          : item,
-      ),
-    );
+  const loadUsers = async () => {
+    try {
+      setLoading(true);
+      const data = await getUsers();
+      setRows(data.users);
+      if (data.roles?.length) setRoles(data.roles);
+      setError("");
+    } catch (apiError) {
+      setError(errorText(apiError, "Unable to load users"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadUsers();
+  }, []);
+
+  const onFormChange = (event) => {
+    const { name, value } = event.target;
+    setForm((current) => ({ ...current, [name]: value }));
+  };
+
+  const onCreate = async (event) => {
+    event.preventDefault();
+    try {
+      setSaving(true);
+      setFormError("");
+      const created = await createUser(form);
+      setNotice(`User ${created.username} created as ${ROLE_LABELS[created.role] || created.role}`);
+      setForm(emptyForm);
+      setShowForm(false);
+      await loadUsers();
+    } catch (apiError) {
+      setFormError(errorText(apiError, "Unable to create user"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const onUpdate = async (item, changes, message) => {
+    try {
+      setBusyUserId(item.userId);
+      setError("");
+      await updateUser(item.userId, changes);
+      setNotice(message);
+      await loadUsers();
+    } catch (apiError) {
+      setError(errorText(apiError, "Unable to update user"));
+    } finally {
+      setBusyUserId("");
+    }
+  };
+
+  const onResetPassword = (item) => {
+    const password = window.prompt(`New password for ${item.username} (at least 8 characters):`);
+    if (!password) return;
+    onUpdate(item, { password }, `Password changed for ${item.username}`);
   };
 
   const counts = useMemo(
     () => ({
       ALL: rows.length,
-      ACTIVE: rows.filter((item) => item.status === "ACTIVE").length,
-      INACTIVE: rows.filter((item) => item.status !== "ACTIVE").length,
-      ADMINS: rows.filter((item) => item.role === "ADMIN").length,
+      ACTIVE: rows.filter((item) => item.active).length,
+      INACTIVE: rows.filter((item) => !item.active).length,
+      ADMINS: rows.filter((item) => item.role === "ADMIN" && item.active).length,
     }),
     [rows],
   );
 
-  const roleOptions = useMemo(() => [...new Set(rows.map((item) => item.role))], [rows]);
-
   const visibleRows = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return rows.filter((item) => {
-      if (statusFilter === "ACTIVE" && item.status !== "ACTIVE") return false;
-      if (statusFilter === "INACTIVE" && item.status === "ACTIVE") return false;
+      if (statusFilter === "ACTIVE" && !item.active) return false;
+      if (statusFilter === "INACTIVE" && item.active) return false;
       if (roleFilter && item.role !== roleFilter) return false;
       if (!query) return true;
-      const haystack = [item.id, item.name, item.email, item.role, item.programmeAccess]
+      return [item.userId, item.fullName, item.username, item.email, item.role]
         .filter(Boolean)
         .join(" ")
-        .toLowerCase();
-      return haystack.includes(query);
+        .toLowerCase()
+        .includes(query);
     });
   }, [rows, statusFilter, roleFilter, searchQuery]);
 
@@ -103,9 +162,119 @@ function AdminUsersPage() {
       <header className="page-header admin-page-header">
         <div>
           <h2>User Management</h2>
-          <p>Admin controls for role assignment, programme access, and account status</p>
+          <p>
+            {canManageUsers
+              ? "Create users and assign roles"
+              : "View users. Only an admin can create users or change roles."}
+          </p>
         </div>
+        {canManageUsers ? (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setShowForm((current) => !current);
+              setFormError("");
+            }}
+          >
+            {showForm ? <X size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
+            <span>{showForm ? "Cancel" : "Create User"}</span>
+          </button>
+        ) : null}
       </header>
+
+      {showForm && canManageUsers ? (
+        <form className="admin-user-form" onSubmit={onCreate}>
+          <h3>New user</h3>
+          <div className="form-grid">
+            <div className="form-field">
+              <label className="form-label" htmlFor="new-user-name">
+                Full name<span className="required-mark">*</span>
+              </label>
+              <input
+                id="new-user-name"
+                className="form-control"
+                name="fullName"
+                value={form.fullName}
+                onChange={onFormChange}
+                required
+              />
+            </div>
+            <div className="form-field">
+              <label className="form-label" htmlFor="new-user-username">
+                Username<span className="required-mark">*</span>
+              </label>
+              <input
+                id="new-user-username"
+                className="form-control"
+                name="username"
+                value={form.username}
+                onChange={onFormChange}
+                placeholder="e.g. priya.sharma"
+                autoComplete="off"
+                required
+              />
+            </div>
+            <div className="form-field">
+              <label className="form-label" htmlFor="new-user-email">
+                Email
+              </label>
+              <input
+                id="new-user-email"
+                className="form-control"
+                name="email"
+                type="email"
+                value={form.email}
+                onChange={onFormChange}
+              />
+            </div>
+            <div className="form-field">
+              <label className="form-label" htmlFor="new-user-password">
+                Temporary password<span className="required-mark">*</span>
+              </label>
+              <input
+                id="new-user-password"
+                className="form-control"
+                name="password"
+                type="password"
+                value={form.password}
+                onChange={onFormChange}
+                minLength={8}
+                autoComplete="new-password"
+                placeholder="At least 8 characters"
+                required
+              />
+            </div>
+          </div>
+
+          <fieldset className="admin-role-picker">
+            <legend>Role</legend>
+            {roles.map((role) => (
+              <label key={role} className={form.role === role ? "is-selected" : ""}>
+                <input
+                  type="radio"
+                  name="role"
+                  value={role}
+                  checked={form.role === role}
+                  onChange={onFormChange}
+                />
+                <span>
+                  <strong>{ROLE_LABELS[role] || role}</strong>
+                  <small>{ROLE_HELP[role]}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+
+          {formError ? <p className="error">{formError}</p> : null}
+          <button type="submit" className="btn btn-primary" disabled={saving}>
+            {saving ? "Creating..." : "Create User"}
+          </button>
+        </form>
+      ) : null}
+
+      {notice ? <p className="info">{notice}</p> : null}
+      {error ? <p className="error">{error}</p> : null}
 
       <section className="admin-summary-grid" aria-label="User summary">
         <article className="admin-summary-card">
@@ -117,7 +286,6 @@ function AdminUsersPage() {
           </div>
           <strong>{counts.ALL}</strong>
         </article>
-
         <article className="admin-summary-card tone-emerald">
           <div className="admin-summary-head">
             <p>Active Users</p>
@@ -127,10 +295,9 @@ function AdminUsersPage() {
           </div>
           <strong>{counts.ACTIVE}</strong>
         </article>
-
         <article className="admin-summary-card">
           <div className="admin-summary-head">
-            <p>Admin Accounts</p>
+            <p>Active Admins</p>
             <span className="admin-summary-icon tone-purple" aria-hidden="true">
               <ShieldCheck size={15} />
             </span>
@@ -168,9 +335,9 @@ function AdminUsersPage() {
             onChange={(event) => setRoleFilter(event.target.value)}
           >
             <option value="">All roles</option>
-            {roleOptions.map((role) => (
+            {roles.map((role) => (
               <option key={role} value={role}>
-                {formatStatusLabel(role)}
+                {ROLE_LABELS[role] || role}
               </option>
             ))}
           </select>
@@ -179,7 +346,7 @@ function AdminUsersPage() {
             <Search size={14} aria-hidden="true" />
             <input
               type="search"
-              placeholder="Search name, email, programme..."
+              placeholder="Search name, username, email..."
               aria-label="Search users"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
@@ -209,59 +376,116 @@ function AdminUsersPage() {
             <tr>
               <th>User</th>
               <th>Role</th>
-              <th>Programme Access</th>
               <th>Status</th>
               <th>Last Sign-in</th>
-              <th>Action</th>
+              <th>Created by</th>
+              {canManageUsers ? <th>Action</th> : null}
             </tr>
           </thead>
           <tbody>
-            {visibleRows.length ? (
+            {loading ? (
+              <tr>
+                <td colSpan={6}>Loading users...</td>
+              </tr>
+            ) : visibleRows.length ? (
               visibleRows.map((item) => {
-                const isActive = item.status === "ACTIVE";
-                const isAdmin = item.role === "ADMIN";
+                const isSelf = item.username === currentUser?.username;
+                const busy = busyUserId === item.userId;
                 return (
-                  <tr key={item.id}>
+                  <tr key={item.userId}>
                     <td>
                       <div className="admin-user-person">
                         <span className="admin-user-avatar" aria-hidden="true">
-                          {getInitials(item.name)}
+                          {getInitials(item.fullName)}
                         </span>
                         <div>
-                          <strong>{item.name}</strong>
+                          <strong>
+                            {item.fullName} {isSelf ? <em>(you)</em> : null}
+                          </strong>
                           <small>
-                            <Mail size={11} aria-hidden="true" />
-                            <span>{item.email}</span>
+                            <span>
+                              {item.username} · {item.userId}
+                            </span>
                           </small>
+                          {item.email ? (
+                            <small>
+                              <Mail size={11} aria-hidden="true" />
+                              <span>{item.email}</span>
+                            </small>
+                          ) : null}
                         </div>
                       </div>
                     </td>
                     <td>
-                      <span className={`admin-role-pill ${isAdmin ? "is-admin" : "is-operator"}`}>
-                        {formatStatusLabel(item.role)}
-                      </span>
+                      {canManageUsers && !isSelf ? (
+                        <select
+                          className="admin-filter-select"
+                          aria-label={`Role for ${item.username}`}
+                          value={item.role}
+                          disabled={busy}
+                          onChange={(event) =>
+                            onUpdate(
+                              item,
+                              { role: event.target.value },
+                              `${item.username} is now ${ROLE_LABELS[event.target.value]}`,
+                            )
+                          }
+                        >
+                          {roles.map((role) => (
+                            <option key={role} value={role}>
+                              {ROLE_LABELS[role] || role}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span
+                          className={`admin-role-pill ${item.role === "ADMIN" ? "is-admin" : "is-operator"}`}
+                        >
+                          {item.role === "VIEWER" ? <Eye size={11} aria-hidden="true" /> : null}{" "}
+                          {ROLE_LABELS[item.role] || item.role}
+                        </span>
+                      )}
                     </td>
                     <td>
-                      <span className="admin-programme-pill">
-                        {item.programmeAccess === "All" ? "All Programmes" : item.programmeAccess}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`admin-status-pill ${isActive ? "is-active" : "is-inactive"}`}>
+                      <span className={`admin-status-pill ${item.active ? "is-active" : "is-inactive"}`}>
                         <CheckCircle2 size={12} aria-hidden="true" />
-                        <span>{formatStatusLabel(item.status)}</span>
+                        <span>{item.active ? "Active" : "Inactive"}</span>
                       </span>
                     </td>
-                    <td>{formatDateTime(item.lastSignIn)}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className={`btn ${isActive ? "admin-btn-outline" : "btn-primary"} admin-toggle-btn`}
-                        onClick={() => toggleStatus(item.id)}
-                      >
-                        {isActive ? "Deactivate" : "Activate"}
-                      </button>
-                    </td>
+                    <td>{formatDateTime(item.lastLoginAt)}</td>
+                    <td>{item.createdBy}</td>
+                    {canManageUsers ? (
+                      <td>
+                        <div className="admin-user-actions">
+                          {!isSelf ? (
+                            <button
+                              type="button"
+                              className={`btn ${item.active ? "admin-btn-outline" : "btn-primary"} admin-toggle-btn`}
+                              disabled={busy}
+                              onClick={() =>
+                                onUpdate(
+                                  item,
+                                  { active: !item.active },
+                                  `${item.username} ${item.active ? "deactivated" : "activated"}`,
+                                )
+                              }
+                            >
+                              {item.active ? "Deactivate" : "Activate"}
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="btn admin-btn-outline admin-toggle-btn"
+                            disabled={busy}
+                            onClick={() => onResetPassword(item)}
+                            title="Set a new password"
+                          >
+                            <KeyRound size={13} aria-hidden="true" />
+                            <span>Password</span>
+                          </button>
+                        </div>
+                      </td>
+                    ) : null}
                   </tr>
                 );
               })

@@ -984,7 +984,7 @@ function TrackerAttentionPage() {
                       </div>
 
                       <div className="tracker-attention-inline-actions">
-                        <button
+                        <button data-edit-only
                           type="button"
                           className="btn tracker-attention-btn-ack"
                           onClick={() => onStatusUpdate(item.alertId, "ACKNOWLEDGED")}
@@ -994,7 +994,7 @@ function TrackerAttentionPage() {
                           <span>{isAcknowledged ? "Acknowledged" : "Acknowledge"}</span>
                         </button>
 
-                        <button
+                        <button data-edit-only
                           type="button"
                           className="btn tracker-attention-btn-resolve"
                           onClick={() => onStatusUpdate(item.alertId, "RESOLVED")}

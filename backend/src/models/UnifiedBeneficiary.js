@@ -40,6 +40,26 @@ const unifiedBeneficiarySchema = new mongoose.Schema(
       district: { type: String, trim: true, default: "" },
       city: { type: String, trim: true, default: "" },
     },
+    fatherName: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    apaarId: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    donorId: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    donorName: {
+      type: String,
+      trim: true,
+      default: "",
+    },
     educationLevel: {
       type: String,
       trim: true,

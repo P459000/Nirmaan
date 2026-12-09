@@ -36,13 +36,13 @@ function HomePage() {
         </Link>
       ) : null}
 
-      {isAuthenticated && ["ADMIN", "PROGRAMME_OPERATOR", "DATA_STEWARD"].includes(user?.role) ? (
+      {isAuthenticated && ["ADMIN", "PROGRAMME_OPERATOR", "VIEWER"].includes(user?.role) ? (
         <Link className="cta-link" to="/programme-portal">
           Open Programme Portal
         </Link>
       ) : null}
 
-      {isAuthenticated && ["ADMIN", "DATA_STEWARD", "TRACKER_VIEWER"].includes(user?.role) ? (
+      {isAuthenticated && ["ADMIN", "PROGRAMME_OPERATOR", "VIEWER"].includes(user?.role) ? (
         <Link className="cta-link cta-alt" to="/unified-tracker">
           Open Unified Tracker
         </Link>

@@ -224,6 +224,13 @@ function TrackerBeneficiaryOverviewTab() {
                 </span>
                 <strong>{profile.educationLevel || "Not specified"}</strong>
               </div>
+
+              <div className="tracker-identity-row">
+                <span className="tracker-identity-label">
+                  <span>Donor</span>
+                </span>
+                <strong>{profile.donorName || "Not specified"}</strong>
+              </div>
             </div>
           </article>
         </div>

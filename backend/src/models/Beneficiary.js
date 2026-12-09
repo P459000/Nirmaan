@@ -47,21 +47,18 @@ const beneficiarySchema = new mongoose.Schema(
     phone: {
       type: String,
       trim: true,
-      unique: true,
-      sparse: true,
+      index: true,
     },
     email: {
       type: String,
       trim: true,
       lowercase: true,
-      unique: true,
-      sparse: true,
+      index: true,
     },
     aadhaarNumber: {
       type: String,
       trim: true,
-      unique: true,
-      sparse: true,
+      index: true,
     },
     location: {
       type: locationSchema,
@@ -71,6 +68,33 @@ const beneficiarySchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+    },
+    fatherName: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    apaarId: {
+      type: String,
+      trim: true,
+      default: "",
+      index: true,
+    },
+    identityVerification: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
+    donorId: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: "",
+      index: true,
+    },
+    donorName: {
+      type: String,
+      trim: true,
+      default: "",
     },
     consentGiven: {
       type: Boolean,

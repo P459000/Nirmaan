@@ -83,10 +83,10 @@ function PortalEnrollmentDetailPage() {
       </div>
 
       <div className="table-actions portal-inline-actions">
-        <Link className="btn btn-primary" to={`/portal/enrollments/${enrollment.enrollmentId}/update-status`}>
+        <Link data-edit-only className="btn btn-primary" to={`/portal/enrollments/${enrollment.enrollmentId}/update-status`}>
           Update status
         </Link>
-        <Link className="btn" to={`/portal/enrollments/${enrollment.enrollmentId}/milestones/new`}>
+        <Link data-edit-only className="btn" to={`/portal/enrollments/${enrollment.enrollmentId}/milestones/new`}>
           Record milestone
         </Link>
       </div>

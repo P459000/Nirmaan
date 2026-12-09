@@ -9,9 +9,21 @@ const WORKSPACE_KEY = "nirmaan.auth.workspace";
 
 const roleWorkspaceAccess = {
   ADMIN: ["tracker", "portal"],
-  DATA_STEWARD: ["tracker"],
-  TRACKER_VIEWER: ["tracker"],
-  PROGRAMME_OPERATOR: ["portal"],
+  PROGRAMME_OPERATOR: ["tracker", "portal"],
+  VIEWER: ["tracker", "portal"],
+};
+
+// What each role may do. The backend enforces the same rules.
+export const ROLE_PERMISSIONS = {
+  ADMIN: { canEdit: true, canSeeAdmin: true, canManageUsers: true },
+  PROGRAMME_OPERATOR: { canEdit: true, canSeeAdmin: true, canManageUsers: false },
+  VIEWER: { canEdit: false, canSeeAdmin: false, canManageUsers: false },
+};
+
+export const ROLE_LABELS = {
+  ADMIN: "Admin",
+  PROGRAMME_OPERATOR: "Programme Operator",
+  VIEWER: "Viewer",
 };
 
 const getWorkspaceForRole = (role, requestedWorkspace = "tracker") => {
@@ -106,6 +118,12 @@ export const AuthProvider = ({ children }) => {
   };
 
   const canSwitchWorkspace = (roleWorkspaceAccess[user?.role] || []).length > 1;
+  const permissions = ROLE_PERMISSIONS[user?.role] || ROLE_PERMISSIONS.VIEWER;
+
+  // App.css hides every [data-edit-only] control when this attribute says VIEWER.
+  useEffect(() => {
+    document.documentElement.dataset.role = user?.role || "";
+  }, [user?.role]);
 
   const value = useMemo(
     () => ({
@@ -115,11 +133,12 @@ export const AuthProvider = ({ children }) => {
       loading,
       isAuthenticated: Boolean(token && user),
       canSwitchWorkspace,
+      ...permissions,
       login,
       logout,
       switchWorkspace,
     }),
-    [token, user, workspace, loading, canSwitchWorkspace],
+    [token, user, workspace, loading, canSwitchWorkspace, permissions],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

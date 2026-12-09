@@ -8,7 +8,7 @@ const {
   updateEnrollmentStatusHandler,
   getEnrollmentStatusHistoryHandler,
 } = require("../controllers/enrollmentController");
-const { requireAuth, authorizeRoles } = require("../middleware/authMiddleware");
+const { requireAuth, canEdit, canView } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
@@ -16,37 +16,37 @@ router.use(requireAuth);
 
 router.post(
   "/",
-  authorizeRoles("ADMIN", "PROGRAMME_OPERATOR"),
+  canEdit,
   createEnrollmentHandler,
 );
 router.get(
   "/",
-  authorizeRoles("ADMIN", "PROGRAMME_OPERATOR", "DATA_STEWARD"),
+  canView,
   listEnrollmentsHandler,
 );
 router.get(
   "/beneficiary/:beneficiaryId",
-  authorizeRoles("ADMIN", "PROGRAMME_OPERATOR", "DATA_STEWARD"),
+  canView,
   getBeneficiaryEnrollmentsHandler,
 );
 router.get(
   "/:enrollmentId/history",
-  authorizeRoles("ADMIN", "PROGRAMME_OPERATOR", "DATA_STEWARD"),
+  canView,
   getEnrollmentStatusHistoryHandler,
 );
 router.patch(
   "/:enrollmentId/status",
-  authorizeRoles("ADMIN", "PROGRAMME_OPERATOR"),
+  canEdit,
   updateEnrollmentStatusHandler,
 );
 router.get(
   "/:enrollmentId",
-  authorizeRoles("ADMIN", "PROGRAMME_OPERATOR", "DATA_STEWARD"),
+  canView,
   getEnrollmentHandler,
 );
 router.put(
   "/:enrollmentId",
-  authorizeRoles("ADMIN", "PROGRAMME_OPERATOR"),
+  canEdit,
   updateEnrollmentHandler,
 );
 

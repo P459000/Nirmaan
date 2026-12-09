@@ -121,7 +121,7 @@ function UnifiedTrackerBeneficiariesPage() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const headerSearch = searchParams.get("q") || "";
-  const canRegister = user?.role === "ADMIN";
+  const canRegister = user?.role === "ADMIN" || user?.role === "PROGRAMME_OPERATOR";
 
   const [draftFilters, setDraftFilters] = useState({
     search: headerSearch,
@@ -487,6 +487,7 @@ function UnifiedTrackerBeneficiariesPage() {
                 <th>Beneficiary</th>
                 <th>Masked Aadhaar</th>
                 <th>Location</th>
+                <th>Donor</th>
                 <th>Current Programme</th>
                 <th>Status</th>
                 <th>Last Updated</th>
@@ -522,6 +523,7 @@ function UnifiedTrackerBeneficiariesPage() {
                         </span>
                       </td>
                       <td>{item.locationLabel || "-"}</td>
+                      <td>{item.donorName || "-"}</td>
                       <td>
                         {item.currentProgram ? (
                           <span className="tracker-program-pill">
@@ -557,7 +559,7 @@ function UnifiedTrackerBeneficiariesPage() {
                 })
               ) : (
                 <tr>
-                  <td colSpan={7}>No unified beneficiary records found</td>
+                  <td colSpan={8}>No unified beneficiary records found</td>
                 </tr>
               )}
             </tbody>

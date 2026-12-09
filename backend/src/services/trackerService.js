@@ -109,6 +109,10 @@ const toUnifiedBeneficiaryDto = (item) => ({
   aadhaarNumber: item.aadhaarNumber,
   location: item.location,
   educationLevel: item.educationLevel,
+  fatherName: item.fatherName || "",
+  apaarId: item.apaarId || "",
+  donorId: item.donorId || "",
+  donorName: item.donorName || "",
   sourceSystem: item.sourceSystem,
   lastSyncedAt: item.lastSyncedAt,
   createdAt: item.createdAt,
@@ -843,6 +847,7 @@ const listTrackerBeneficiaries = async (filters = {}) => {
       { fullName: regex },
       { phone: regex },
       { email: regex },
+      { donorName: regex },
     ];
   }
 
