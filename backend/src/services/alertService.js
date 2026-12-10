@@ -525,6 +525,16 @@ const listAlerts = async (filters = {}) => {
       ).length,
     },
     {
+      type: "POSSIBLE_DUPLICATE",
+      label: "Possible duplicate",
+      count: baseOpenRows.filter((item) => item.type === "POSSIBLE_DUPLICATE").length,
+    },
+    {
+      type: "NEXT_PROGRAMME_ELIGIBLE",
+      label: "Next programme eligible",
+      count: baseOpenRows.filter((item) => item.type === "NEXT_PROGRAMME_ELIGIBLE").length,
+    },
+    {
       type: "OTHER",
       label: "Other",
       count: baseOpenRows.filter(
@@ -535,6 +545,8 @@ const listAlerts = async (filters = {}) => {
             "MISSING_DATA",
             "INTEGRATION_OUT_OF_SYNC",
             "WEBHOOK_FAILED",
+            "POSSIBLE_DUPLICATE",
+            "NEXT_PROGRAMME_ELIGIBLE",
           ].includes(item.type),
       ).length,
     },
