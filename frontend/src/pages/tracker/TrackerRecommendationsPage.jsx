@@ -163,6 +163,7 @@ function TrackerRecommendationsPage() {
     error: "",
     beneficiary: null,
     eligiblePrograms: [],
+    existing: [],
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -183,17 +184,29 @@ function TrackerRecommendationsPage() {
     const normalizedId = String(beneficiaryId || "").trim().toUpperCase();
 
     if (!normalizedId) {
-      setCreateContext({ loading: false, error: "", beneficiary: null, eligiblePrograms: [] });
+      setCreateContext({ loading: false, error: "", beneficiary: null, eligiblePrograms: [], existing: [] });
       setSelectedEligibleProgram("");
       return;
     }
 
     try {
       setCreateContext((current) => ({ ...current, loading: true, error: "" }));
-      const [beneficiary, journey] = await Promise.all([
+      // Also load any recommendation this beneficiary already has, so staff
+      // see it before they generate a new one.
+      const [beneficiary, journey, existingQueue] = await Promise.all([
         getTrackerBeneficiaryById(normalizedId),
         getTrackerJourneyById(normalizedId),
+        getTrackerRecommendationQueue({
+          search: normalizedId,
+          page: 1,
+          pageSize: 50,
+          sortBy: SORT_OPTIONS.newest.sortBy,
+          sortOrder: SORT_OPTIONS.newest.sortOrder,
+        }).catch(() => null),
       ]);
+      const existing = (existingQueue?.rows || []).filter(
+        (item) => String(item.beneficiaryId || "").toUpperCase() === normalizedId,
+      );
 
       if (!beneficiary) {
         setCreateContext({
@@ -201,6 +214,7 @@ function TrackerRecommendationsPage() {
           error: "Beneficiary not found",
           beneficiary: null,
           eligiblePrograms: [],
+          existing: [],
         });
         setSelectedEligibleProgram("");
         return;
@@ -212,6 +226,7 @@ function TrackerRecommendationsPage() {
         error: "",
         beneficiary,
         eligiblePrograms,
+        existing,
       });
 
       setSelectedEligibleProgram((current) => {
@@ -226,6 +241,7 @@ function TrackerRecommendationsPage() {
         error: "Unable to fetch beneficiary details",
         beneficiary: null,
         eligiblePrograms: [],
+        existing: [],
       });
       setSelectedEligibleProgram("");
     }
@@ -438,7 +454,7 @@ function TrackerRecommendationsPage() {
         `Recalculation completed for ${result.beneficiaryId}. Created ${result.createdCount} recommendation(s).${selectedEligibleProgram ? ` Target chosen: ${formatProgramLabel(selectedEligibleProgram)}.` : ""}`,
       );
       setRecalculateBeneficiaryId("");
-      setCreateContext({ loading: false, error: "", beneficiary: null, eligiblePrograms: [] });
+      setCreateContext({ loading: false, error: "", beneficiary: null, eligiblePrograms: [], existing: [] });
       setSelectedEligibleProgram("");
       setShowCreatePanel(false);
       await loadRows({
@@ -610,6 +626,27 @@ function TrackerRecommendationsPage() {
                   : "Not enrolled"}{" "}
                 ({formatStatusLabel(createContext.beneficiary.currentStatus || "-")})
               </p>
+
+              {createContext.existing?.length ? (
+                <div className="tracker-rec-existing" role="status">
+                  <strong>This beneficiary is already recommended.</strong>
+                  <ul>
+                    {createContext.existing.map((item) => (
+                      <li key={item.recommendationId}>
+                        <span>
+                          {item.currentProgram ? formatProgramLabel(item.currentProgram) : "New"}
+                          {" → "}
+                          {item.recommendedProgram ? formatProgramLabel(item.recommendedProgram) : "-"}
+                        </span>
+                        <span className={STATUS_CHIP_CLASS[item.status] || "status-chip status-chip-muted"}>
+                          {formatStatusLabel(item.status)}
+                        </span>
+                        <Link to={`/tracker/recommendations/${item.recommendationId}`}>View</Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
 
               <select
                 id="recommendation-eligible-program"
